@@ -262,7 +262,6 @@ export default function CheckoutPage() {
 
             // 2. Online Payment: Call Cloud Function FIRST (do NOT create order yet)
             const createOrderUrl = process.env.NEXT_PUBLIC_CREATE_ORDER_URL || 'https://asia-south1-hyperdelivery-c381b.cloudfunctions.net/createRazorpayOrder';
-            const verifyPaymentUrl = process.env.NEXT_PUBLIC_VERIFY_PAYMENT_URL || 'https://asia-south1-hyperdelivery-c381b.cloudfunctions.net/verifyRazorpayPayment';
             const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_YOUR_KEY_ID';
             const tempReceipt = `rcpt_${Date.now()}`;
 
@@ -306,32 +305,10 @@ export default function CheckoutPage() {
                     try {
                         setPaymentProcessingState({
                             isActive: true,
-                            message: 'Payment received! Creating your order...'
+                            message: 'Verifying payment & creating your order...'
                         });
 
-                        const verifyRes = await fetch(verifyPaymentUrl, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                razorpay_order_id: response.razorpay_order_id,
-                                razorpay_payment_id: response.razorpay_payment_id,
-                                razorpay_signature: response.razorpay_signature,
-                                expectedAmount: finalPrice,
-                                customerUsername: customer.username
-                            })
-                        });
-
-                        if (!verifyRes.ok) {
-                            const errData = await verifyRes.json().catch(() => ({}));
-                            throw new Error(errData.error || 'Payment signature verification failed.');
-                        }
-
-                        setPaymentProcessingState({
-                            isActive: true,
-                            message: 'Order confirmed! Taking you to tracking...'
-                        });
-
-                        // 4. Create Order only AFTER successful signature verification
+                        // 4. Create Order (createOrder verifies Razorpay HMAC signature atomically on the server)
                         await addOrder({
                             cartItems,
                             customer: customerSnapshot,

@@ -25,6 +25,7 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const storage = getStorage(app);
 const functions = getFunctions(app);
+const functionsAsiaSouth1 = getFunctions(app, 'asia-south1');
 const googleProvider = new GoogleAuthProvider();
 
 // Check if running in a browser environment before enabling persistence
@@ -48,4 +49,4 @@ if (typeof window !== 'undefined') {
     });
 }
 
-export { app, db, auth, storage, functions, googleProvider };
+export { app, db, auth, storage, functions, functionsAsiaSouth1, googleProvider };

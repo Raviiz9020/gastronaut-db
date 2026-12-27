@@ -11,11 +11,12 @@ import React, {
 import { useVendor } from './vendor-context';
 import { useCustomer } from './customer-context';
 import { useToast } from '@/hooks/use-toast';
-import { auth, db } from '@/lib/firebase';
+import { auth, db, functionsAsiaSouth1 } from '@/lib/firebase';
 import {
   collection, onSnapshot, addDoc, updateDoc, doc, setDoc, query, where,
   writeBatch, getDocs, DocumentData, QuerySnapshot, runTransaction, getDoc, increment, deleteDoc, FieldValue
 } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { sendOrderEmail } from '@/ai/flows/send-order-email';
 import { sendCustomerInvoice } from '@/ai/flows/send-customer-invoice';
@@ -214,373 +215,83 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
     const newOrderIds: string[] = [];
 
     try {
-      await runTransaction(db, async (transaction) => {
-        // --- READ PHASE ---
-        const counterRef = doc(db, 'counters', 'orderCounter');
-        const counterDoc = await transaction.get(counterRef);
-        let currentNumber = (counterDoc.exists() && typeof counterDoc.data().currentID === 'number') ? counterDoc.data().currentID : 0;
+      // Group items by resolved orderChannel so mixed delivery/pickup carts work seamlessly
+      const itemsByChannel: Record<string, CartItem[]> = {};
+      for (const item of cartItems) {
+        const vUser = item.vendorUsername;
+        const isPosTakeAway =
+          !isDineInFlow &&
+          paymentMethod === 'Pay at Counter' &&
+          cust?.username &&
+          (cust.username === vUser || cust.username.toLowerCase() === vUser.toLowerCase());
+        const isPosDineIn =
+          isDineInFlow &&
+          paymentMethod === 'Pay at Counter' &&
+          cust?.username &&
+          (cust.username === vUser || cust.username.toLowerCase() === vUser.toLowerCase());
 
-        const ordersByVendor: Record<string, CartItem[]> = {};
-        for (const item of cartItems) {
-          if (!ordersByVendor[item.vendorUsername]) ordersByVendor[item.vendorUsername] = [];
-          ordersByVendor[item.vendorUsername].push(item);
-        }
-
-        // Read stock and availability for all inventory-managed items
-        const itemSnapshots: Record<string, any> = {};
-        for (const vendorUsername of Object.keys(ordersByVendor)) {
-          const v = allVendors.find((vv) => vv.username === vendorUsername);
-          const vendorItems = ordersByVendor[vendorUsername];
-          // Track accumulated stock usage for this transaction
-          const accumulatedChecks: Record<string, number> = {}; // itemId -> baseStockUsed
-          const accumulatedVariantChecks: Record<string, Record<string, number>> = {}; // itemId -> variantId -> stockUsed
-
-            for (const cartItem of vendorItems) {
-              const itemRef = doc(db, 'menuItems', cartItem.id);
-              let itemData = itemSnapshots[cartItem.id];
-              if (!itemData) {
-                const itemDoc = await transaction.get(itemRef);
-                if (!itemDoc.exists() || !itemDoc.data().isAvailable) {
-                  throw new Error(`${cartItem.name} is no longer available.`);
-                }
-                itemData = itemDoc.data();
-                itemSnapshots[cartItem.id] = itemData;
-              }
-
-              const isVariantBased =
-                itemData.price === 0 ||
-                (itemData.customizations?.some((group: any) =>
-                  group.options.some((opt: any) => opt.stock !== undefined && opt.stock !== null)
-                ) ?? false);
-
-              // 1. Check variant stocks if applicable
-              if (itemData.customizations) {
-                if (!accumulatedVariantChecks[cartItem.id]) accumulatedVariantChecks[cartItem.id] = {};
-                for (const group of itemData.customizations) {
-                  const selectedOptionIds = cartItem.customizationDetails[group.id];
-                  if (selectedOptionIds) {
-                    const idsToCheck = Array.isArray(selectedOptionIds) ? selectedOptionIds : [selectedOptionIds];
-                    for (const optId of idsToCheck) {
-                      const option = group.options.find((o: any) => o.id === optId);
-                      if (option && option.stock !== undefined && option.stock !== null) {
-                        const usedSoFar = accumulatedVariantChecks[cartItem.id][optId] || 0;
-                        const newUsed = usedSoFar + cartItem.quantity;
-                        if (option.stock < newUsed) {
-                          throw new Error(`Not enough stock for ${option.name}. Only ${option.stock} left.`);
-                        }
-                        accumulatedVariantChecks[cartItem.id][optId] = newUsed;
-                      }
-                    }
-                  }
-                }
-              }
-
-              // 2. Check base stock ONLY if not variant-based
-              if (!isVariantBased) {
-                const stock = itemData.stock;
-                if (stock !== undefined && stock !== null) {
-                  const usedSoFar = accumulatedChecks[cartItem.id] || 0;
-                  const newUsed = usedSoFar + cartItem.quantity;
-                  if (stock < newUsed) {
-                    throw new Error(`Not enough stock for ${cartItem.name}. Only ${stock} left.`);
-                  }
-                  accumulatedChecks[cartItem.id] = newUsed;
-                }
-              }
-            }
-          }
-
-        // Read delivery settings in transaction
-        let deliveryConfig: DeliveryConfig | null = null;
-        const settingsRef = doc(db, 'settings', 'delivery_settings');
-        const settingsSnap = await transaction.get(settingsRef);
-        if (settingsSnap.exists()) {
-          deliveryConfig = settingsSnap.data() as DeliveryConfig;
+        let channel: string;
+        if (isPosDineIn) {
+          channel = 'POS_DINE_IN';
+        } else if (isDineInFlow) {
+          channel = 'QR_DINE_IN';
+        } else if (isPosTakeAway) {
+          channel = 'POS_TAKE_AWAY';
         } else {
-          const siteSettingsRef = doc(db, 'site-settings', 'delivery');
-          const siteSettingsSnap = await transaction.get(siteSettingsRef);
-          if (siteSettingsSnap.exists()) {
-            deliveryConfig = siteSettingsSnap.data() as DeliveryConfig;
-          }
-        }
-        
-        // --- PREPARE WRITES PHASE ---
-        const nowIso = new Date().toISOString();
-        const shouldRedeemPoints = redemption?.canRedeem && redemption.pointsToRedeem > 0 && Object.keys(ordersByVendor).length === 1;
-
-        const preparedOrders: { ref: any, data: Omit<Order, 'orderId'> }[] = [];
-
-        const vendorUsernames = Object.keys(ordersByVendor);
-        const totalVendorCount = vendorUsernames.length;
-
-        for (let vendorIdx = 0; vendorIdx < totalVendorCount; vendorIdx++) {
-          const vendorUsername = vendorUsernames[vendorIdx];
-          const vendorItems = ordersByVendor[vendorUsername];
-          const originalSubtotal = vendorItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-          const v = allVendors.find((vv) => vv.username === vendorUsername);
-          if (!v) {
-            console.warn('Vendor missing for username:', vendorUsername, '— skipping this vendor order.');
-            continue;
-          }
-
-          currentNumber++;
-          const displayId = `HYPER-${currentNumber}`;
-          const orderId = displayId;
-          newOrderIds.push(orderId);
-          const orderRef = doc(db, 'orders', orderId);
-
-          const vendorDeliveryOption = (deliveryOptions && deliveryOptions[v.username]) || (isDineInFlow ? (String(tableId).startsWith('Take Away') ? 'Self Pickup' : 'Dine-In') : 'Home Delivery');
-
-          // Strict Monetization Gate: Dine-In ordering requires canAcceptDineIn === true
-          if ((vendorDeliveryOption === 'Dine-In' || isDineInFlow) && !v.canAcceptDineIn) {
-            throw new Error(`${v.shopName || v.name} has not activated Dine-In self-ordering.`);
-          }
-
-          // Strict Guard: COD is only allowed for Home Delivery
-          if (paymentMethod === 'COD' && vendorDeliveryOption !== 'Home Delivery') {
-            throw new Error(`Cash on Delivery (COD) is not available for Self Pickup, Dine-In, or Take Away orders.`);
-          }
-
-          let deliveryDistanceKm = 0;
-          let deliveryCharge = 0;
-          let distanceCalculationType = "";
-
-          if (vendorDeliveryOption === 'Home Delivery' && deliveryConfig) {
-            if (cust?.latitude && cust?.longitude && v.latitude && v.longitude) {
-              const rawDist = calculateDistanceInKm(cust.latitude, cust.longitude, v.latitude, v.longitude);
-              const multiplier = deliveryConfig.distanceMultiplier ?? 1.0;
-              const adjustedDist = rawDist * multiplier;
-              deliveryDistanceKm = parseFloat(adjustedDist.toFixed(2));
-              
-              if (deliveryConfig.isEnabled === true) {
-                const vendorFreeKm = v.freeDeliveryDistanceKm;
-                if (typeof vendorFreeKm === 'number' && vendorFreeKm > 0 && adjustedDist <= vendorFreeKm) {
-                  deliveryCharge = 0.0;
-                  distanceCalculationType = "FREE-VENDOR-RADIUS";
-                } else {
-                  const slab = deliveryConfig.slabs.find(s => adjustedDist >= s.minKm && adjustedDist <= s.maxKm);
-                  deliveryCharge = slab ? slab.charge : 0;
-                  distanceCalculationType = "SL-1.3";
-                }
-              } else {
-                deliveryCharge = 0.0;
-              }
-            }
-          }
-
-          let pointsEarned = 0;
-          let finalPrice = originalSubtotal + deliveryCharge;
-          let discountAmount = 0;
-
-          const isCustomerOrder = !isDineInFlow;
-          const isEligibleForPoints = (vendorDeliveryOption === 'Home Delivery' || vendorDeliveryOption === 'Self Pickup') && v.isRewardsEnabled;
-
-          if (isCustomerOrder && isEligibleForPoints && v.rewardsConfig && !shouldRedeemPoints && cust.username !== v.username) {
-            pointsEarned = Math.floor(originalSubtotal / v.rewardsConfig.spend) * v.rewardsConfig.points;
-          }
-
-          if (shouldRedeemPoints && redemption) {
-            discountAmount = redemption.discountAmount;
-            finalPrice -= discountAmount;
-          }
-
-          const cleanedItems = vendorItems.map(item => cleanOrderItem(item, orderRound || 1));
-
-          const isHomeDelivery = vendorDeliveryOption === 'Home Delivery';
-          const isOnlineAppOrder = !isDineInFlow && !tableId;
-          const isCounterWalkIn = isDineInFlow || Boolean(tableId) || vendorDeliveryOption === 'Dine-In' || String(customerForOrder.name).startsWith('Take Away');
-
-          const isOnlinePayment = paymentMethod === 'Pay Now' || paymentMethod === 'UPI' || (paymentMethod as any) === 'PAY_NOW';
-
-          // Split flat ₹5.0 platform fee equally across all vendors in this multi-vendor order batch
-          let orderPlatformFee = 0.0;
-          if (isOnlineAppOrder) {
-            const baseSplit = Number((5.0 / totalVendorCount).toFixed(2));
-            if (vendorIdx === totalVendorCount - 1) {
-              const priorTotal = Number((baseSplit * (totalVendorCount - 1)).toFixed(2));
-              orderPlatformFee = Number((5.0 - priorTotal).toFixed(2));
-            } else {
-              orderPlatformFee = baseSplit;
-            }
-          }
-
-          const orderTotalPrice = Number((finalPrice + orderPlatformFee).toFixed(2));
-          const orderGatewayFee = isOnlinePayment && orderTotalPrice > 0 ? Number((orderTotalPrice * 0.0236).toFixed(2)) : 0;
-
-          let commissionPercentage = 0;
-          let commissionAmount = 0;
-
-          // Charge commission on food subtotal (Exempt counter Take Away & Dine-In)
-          const commissionBase = Math.max(0, originalSubtotal - discountAmount);
-          if (isOnlineAppOrder && !isCounterWalkIn && v.isCommissionOn && v.commissionPercentage && v.commissionPercentage > 0) {
-            commissionPercentage = v.commissionPercentage;
-            commissionAmount = Number(((commissionBase * v.commissionPercentage) / 100).toFixed(2));
-          }
-
-          // Anti-Prank & Multi-Round status logic:
-          // 1. If paid upfront (UPI/Razorpay success) -> 'Processing' (Cooking immediately)
-          // 2. If Round 2+ (add-on items on already active table) -> 'Processing' (Cooking immediately)
-          // 3. If Round 1 unpaid (first order on table) -> 'Order Placed' (Waiter confirms presence on POS to prevent home pranks)
-          let initialStatus: OrderStatus = 'Order Placed';
-          if (isDineInFlow) {
-            const isPaidUpfront = paymentDetails?.status === 'Success';
-            const isAddonRound = (orderRound && orderRound > 1);
-            const isStaffOrder = (cust?.username === v.username);
-            if (isPaidUpfront || isAddonRound || isStaffOrder) {
-              initialStatus = 'Processing';
-            } else {
-              initialStatus = 'Order Placed';
-            }
-          }
-
-          const newOrderData: Omit<Order, 'orderId'> = {
-            displayId: displayId,
-            customer: {
-              name: customerForOrder.name || 'Unknown',
-              contact: customerForOrder.contact || '',
-              address: customerForOrder.address || '',
-              email: customerForOrder.email || '',
-              ...(isHomeDelivery ? {
-                latitude: cust?.latitude ?? 0,
-                longitude: cust?.longitude ?? 0
-              } : {})
-            },
-            customerUsername: customerUsername,
-            items: cleanedItems as any,
-            subtotal: originalSubtotal,
-            discountAmount: discountAmount,
-            totalPrice: orderTotalPrice,
-            platformFee: orderPlatformFee,
-            amountPaid: orderTotalPrice,
-            status: isDineInFlow ? initialStatus : 'Order Placed',
-            vendorUsername: v.username,
-            createdAt: nowIso,
-            paymentMethod,
-            deliveryOption: vendorDeliveryOption,
-            vendorContact: v.contact || '',
-            ...((customNotes && customNotes[v.username]?.trim()) ? { customNotes: customNotes[v.username].trim() } : {}),
-            ...(pointsEarned > 0 ? { pointsEarned } : {}),
-            ...(shouldRedeemPoints && redemption?.pointsToRedeem ? { pointsRedeemed: redemption.pointsToRedeem } : {}),
-            ...(tableId ? {
-              tableId: String(tableId),
-              locationVerified: locationVerified ?? false,
-              locationReason: locationReason || (locationVerified ? 'within_range' : 'unverified'),
-              ...(locationDistanceMeters !== undefined && locationDistanceMeters !== null ? { locationDistanceMeters } : {}),
-              orderRound: orderRound || 1,
-              tableSessionId: tableSessionId || `${v.username}-table-${tableId}-${Date.now()}`,
-            } : {}),
-            ...(isHomeDelivery ? {
-              deliveryDistanceKm: deliveryDistanceKm > 0 ? deliveryDistanceKm : 0,
-              deliveryCharge: deliveryCharge > 0 ? deliveryCharge : 0,
-              distanceCalculationType: distanceCalculationType || "",
-              riderPayout: deliveryCharge,
-              paymentConfirmedAt: "",
-              paymentRequestedAt: "",
-              riderSettlementConfirmedAt: "",
-              riderSettlementMarkedAt: "",
-              riderSettlementMarkedBy: "",
-              riderSettlementPaymentMode: "",
-              riderSettlementRejectedReason: "",
-              riderSettlementStatus: "pending",
-              vendorAddress: v.address || "",
-              vendorLatitude: v.latitude ?? 0,
-              vendorLongitude: v.longitude ?? 0,
-              vendorShopName: v.shopName || v.name || ""
-            } : {}),
-            ...(commissionAmount > 0 ? {
-              commissionPercentage,
-              commissionAmount,
-              adminSettlementStatus: 'pending',
-            } : {}),
-            ...(isOnlinePayment ? {
-              paymentGateway: 'Razorpay',
-              ...(orderGatewayFee > 0 ? { paymentGatewayFee: orderGatewayFee } : {}),
-            } : {}),
-            paymentStatus: paymentDetails?.status === 'Success' ? 'PAID' : 'PENDING',
-            ...(paymentDetails ? {
-              razorpayOrderId: paymentDetails.razorpay_order_id,
-              razorpayPaymentId: paymentDetails.razorpay_payment_id,
-            } : {})
-          };
-
-          preparedOrders.push({ ref: orderRef, data: newOrderData });
+          const opt = deliveryOptions && deliveryOptions[vUser];
+          channel = opt === 'Self Pickup' ? 'ONLINE_PICKUP' : 'ONLINE_DELIVERY';
         }
 
-        // --- WRITE PHASE ---
-        transaction.set(counterRef, { currentID: currentNumber }, { merge: true });
+        if (!itemsByChannel[channel]) itemsByChannel[channel] = [];
+        itemsByChannel[channel].push(item);
+      }
 
-        preparedOrders.forEach(order => {
-          transaction.set(order.ref, order.data);
+      const createOrderFn = httpsCallable<any, { success: boolean; orderIds: string[]; totalPrice: number }>(
+        functionsAsiaSouth1,
+        'createOrder'
+      );
+
+      const shouldRedeemPoints = Boolean(redemption?.canRedeem && redemption.pointsToRedeem > 0);
+      const baseIdempKey =
+        paymentDetails?.razorpay_order_id ||
+        `ord_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+
+      for (const [channel, channelItems] of Object.entries(itemsByChannel)) {
+        const res = await createOrderFn({
+          orderChannel: channel,
+          items: channelItems.map((i) => ({
+            menuItemId: i.id,
+            id: i.id,
+            vendorUsername: i.vendorUsername,
+            quantity: i.quantity,
+            customizationDetails: i.customizationDetails || {},
+            cartItemId: i.cartItemId,
+          })),
+          paymentMethod,
+          customerSnapshot: {
+            name: customerForOrder.name || '',
+            contact: customerForOrder.contact || '',
+            address: customerForOrder.address || '',
+            email: customerForOrder.email || '',
+            latitude: customerForOrder.latitude ?? 0,
+            longitude: customerForOrder.longitude ?? 0,
+          },
+          tableId: tableId ? String(tableId) : undefined,
+          tableSessionId,
+          locationVerified: locationVerified ?? false,
+          locationReason,
+          locationDistanceMeters,
+          orderRound: orderRound || 1,
+          customNotes: customNotes || {},
+          redeemPoints: shouldRedeemPoints,
+          paymentDetails,
+          idempotencyKey: `${baseIdempKey}_${channel}`,
         });
 
-        if (shouldRedeemPoints && cust?.username) {
-          const customerRef = doc(db, 'customers', cust.username);
-          transaction.update(customerRef, {
-            [`lockedPoints.${preparedOrders[0].data.vendorUsername}`]: increment(redemption.pointsToRedeem),
-          });
+        if (res.data?.orderIds?.length) {
+          newOrderIds.push(...res.data.orderIds);
         }
-
-        // Decrement stock
-        for (const vendorUsername of Object.keys(ordersByVendor)) {
-          const v = allVendors.find((vv) => vv.username === vendorUsername);
-          const vendorItems = ordersByVendor[vendorUsername];
-          // Group items by MenuItem ID to apply updates once per document
-          const itemsToUpdate: Record<string, CartItem[]> = {};
-          for (const item of vendorItems) {
-            if (!itemsToUpdate[item.id]) itemsToUpdate[item.id] = [];
-            itemsToUpdate[item.id].push(item);
-          }
-
-            for (const [itemId, items] of Object.entries(itemsToUpdate)) {
-              const itemRef = doc(db, 'menuItems', itemId);
-              const itemData = itemSnapshots[itemId];
-              if (!itemData) continue;
-              const isVariantBased =
-                itemData.price === 0 ||
-                (itemData.customizations?.some((group: any) =>
-                  group.options.some((opt: any) => opt.stock !== undefined && opt.stock !== null)
-                ) ?? false);
-              let updatePayload: any = {};
-
-              // Update variant stocks
-              if (itemData.customizations) {
-                let modified = false;
-                const newCustomizations = JSON.parse(JSON.stringify(itemData.customizations)); // deep clone
-                
-                for (const cartItem of items) {
-                  newCustomizations.forEach((group: any) => {
-                    const selected = cartItem.customizationDetails[group.id];
-                    if (selected) {
-                      const ids = Array.isArray(selected) ? selected : [selected];
-                      group.options.forEach((opt: any) => {
-                        if (ids.includes(opt.id) && opt.stock !== undefined && opt.stock !== null) {
-                          opt.stock -= cartItem.quantity;
-                          modified = true;
-                        }
-                      });
-                    }
-                  });
-                }
-                if (modified) {
-                  updatePayload.customizations = newCustomizations;
-                }
-              }
-
-              // Update base stock ONLY if not variant-based
-              if (!isVariantBased) {
-                if (itemData.stock !== undefined && itemData.stock !== null) {
-                  const totalQty = items.reduce((sum, i) => sum + i.quantity, 0);
-                  updatePayload.stock = increment(-totalQty);
-                }
-              }
-
-              if (Object.keys(updatePayload).length > 0) {
-                transaction.update(itemRef, updatePayload);
-              }
-            }
-          }
-        
-      });
+      }
 
       if (redemption?.canRedeem && redemption.pointsToRedeem > 0 && cust?.username) {
         const vendorUsername = Object.keys(cartItems.reduce((acc, item) => ({ ...acc, [item.vendorUsername]: true }), {}))[0];
@@ -651,23 +362,12 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
           // --- END OF READS ---
 
           // --- ALL WRITES GO AFTER READS ---
-          // 1. Update order status and reason
+          // 1. Update order status and reason (stock restoration is handled server-side by onOrderCancelled)
           const updateData: any = { status };
           if (reason) {
             updateData.cancellationReason = reason;
           }
           transaction.update(orderRef, updateData);
-
-          // 2. Restore stock for bakery items (if applicable)
-          if (vendorSnap.exists() && vendorSnap.data().category === 'Bakery') {
-            order.items.forEach(item => {
-              if (item.id) {
-                const itemRef = doc(db, 'menuItems', item.id);
-                // The increment function safely handles cases where `stock` might not exist yet
-                transaction.update(itemRef, { stock: increment(item.quantity) });
-              }
-            });
-          }
           // --- END OF WRITES ---
         });
 
@@ -693,7 +393,7 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
         // For other status updates, a simple update is fine
         await updateDoc(orderRef, { status });
 
-        // Handle email and COD unlock for delivery status
+        // Handle email for delivery status (COD unlock is handled server-side by onOrderDeliveredUnlockCod)
         if (status === 'Delivered') {
           const orderSnap = await getDoc(orderRef);
           if (orderSnap.exists()) {
@@ -704,33 +404,6 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
                 const vendorData = vendorSnap.data() as Vendor;
                 const dineInCustomerAsVendor = { ...order.customer, email: vendorData.email };
                 sendCustomerInvoice({ order: JSON.parse(JSON.stringify(order)), customer: JSON.parse(JSON.stringify(dineInCustomerAsVendor)) }).catch(console.error);
-              }
-            } else if (order.customerUsername) {
-              // Unlock COD for this customer address if it was a new/modified address
-              try {
-                const custRef = doc(db, 'customers', order.customerUsername);
-                const custSnap = await getDoc(custRef);
-                if (custSnap.exists()) {
-                  const custData = custSnap.data() as Customer;
-                  if (custData.savedAddresses && custData.savedAddresses.length > 0) {
-                    let changed = false;
-                    const updatedAddrs = custData.savedAddresses.map(addr => {
-                      const matches = order.customer?.latitude && order.customer?.longitude &&
-                        Math.abs(addr.latitude - order.customer.latitude) < 0.001 &&
-                        Math.abs(addr.longitude - order.customer.longitude) < 0.001;
-                      if (matches && !addr.hasCompletedOrder) {
-                        changed = true;
-                        return { ...addr, hasCompletedOrder: true };
-                      }
-                      return addr;
-                    });
-                    if (changed) {
-                      await updateDoc(custRef, { savedAddresses: updatedAddrs });
-                    }
-                  }
-                }
-              } catch (unlockErr) {
-                console.error('Error unlocking COD for address upon delivery:', unlockErr);
               }
             }
           }
@@ -844,78 +517,27 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
 
   const addRoundToOrder: OrderContextType['addRoundToOrder'] = async (orderId, newItems, customNotes) => {
     try {
-      const user = await ensureAuthUser();
+      await ensureAuthUser();
 
       if (!newItems || newItems.length === 0) {
         throw new Error("No items selected for this round.");
       }
 
-      await runTransaction(db, async (transaction) => {
-        const orderRef = doc(db, 'orders', orderId);
-        const orderSnap = await transaction.get(orderRef);
+      const addOrderRoundFn = httpsCallable<any, { success: boolean; orderId: string; orderRound: number }>(
+        functionsAsiaSouth1,
+        'addOrderRound'
+      );
 
-        if (!orderSnap.exists()) {
-          throw new Error('Order does not exist!');
-        }
-
-        const orderData = orderSnap.data() as Order;
-        const isOwnerVendor = orderData.vendorUsername === user.uid || (user?.uid && orderData.vendorUsername?.toLowerCase() === user.uid.toLowerCase());
-        const isCustomer = orderData.customerUsername === user.uid;
-
-        if (!isOwnerVendor && !isCustomer) {
-          throw new Error('You do not have permission to add items to this order.');
-        }
-
-        if (orderData.status === 'Delivered' || orderData.status === 'Cancelled') {
-          throw new Error('This table order is already completed or closed.');
-        }
-
-        const nextRound = (orderData.orderRound || 1) + 1;
-
-        // Clean and tag new items with the next round number, unique cartItemId, and unserved status
-        const taggedNewItems = newItems.map(item => {
-          const cleaned = cleanOrderItem(item, nextRound);
-          const uniqueCartItemId = `${cleaned.cartItemId || cleaned.menuItemId}_r${nextRound}_${Math.random().toString(36).substring(2, 7)}`;
-          return {
-            ...cleaned,
-            cartItemId: uniqueCartItemId,
-            vendorUsername: orderData.vendorUsername,
-            shopName: orderData.items[0]?.shopName || cleaned.shopName || '',
-            round: nextRound,
-            served: false,
-            servedAt: null,
-          };
-        });
-
-        // Combine existing items with the new round items
-        const combinedItems = [...(orderData.items || []), ...taggedNewItems];
-
-        // Recalculate subtotal and totalPrice
-        const addedAmount = taggedNewItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-        const newSubtotal = (orderData.subtotal || 0) + addedAmount;
-        const newTotalPrice = (orderData.totalPrice || 0) + addedAmount;
-
-        const updatePayload: any = {
-          items: combinedItems,
-          subtotal: newSubtotal,
-          totalPrice: newTotalPrice,
-          orderRound: nextRound,
-          updatedAt: new Date().toISOString(),
-        };
-
-        // If custom cooking notes provided for this round, append them as a flat string
-        if (customNotes?.trim()) {
-          const prevVendorNote = getOrderNotes(orderData.customNotes, orderData.vendorUsername);
-          const newNote = prevVendorNote ? `${prevVendorNote} | [R${nextRound}]: ${customNotes.trim()}` : `[R${nextRound}]: ${customNotes.trim()}`;
-          updatePayload.customNotes = newNote;
-        }
-
-        // If kitchen had already marked previous items 'Order Ready' or if it was 'Order Placed', transition to 'Processing' so kitchen sees active cooking
-        if (orderData.status === 'Order Ready' || orderData.status === 'Order Placed') {
-          updatePayload.status = 'Processing';
-        }
-
-        transaction.update(orderRef, updatePayload);
+      await addOrderRoundFn({
+        orderId,
+        items: newItems.map((item) => ({
+          menuItemId: item.id,
+          id: item.id,
+          quantity: item.quantity,
+          customizationDetails: item.customizationDetails || {},
+          cartItemId: item.cartItemId,
+        })),
+        customNotes: typeof customNotes === 'string' ? customNotes : '',
       });
 
       toast({
