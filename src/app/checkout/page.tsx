@@ -176,7 +176,7 @@ export default function CheckoutPage() {
     const baseAmount = totalPrice + totalDeliveryCharge - (redemptionDetails?.discountAmount || 0);
 
     // Customer grand total includes flat ₹5 platform fee
-    const finalPrice = baseAmount > 0 ? parseFloat((baseAmount + PLATFORM_FEE).toFixed(2)) : 0;
+    const finalPrice = totalPrice > 0 ? parseFloat((Math.max(0, baseAmount) + PLATFORM_FEE).toFixed(2)) : 0;
 
     // Internal Razorpay PG Fee calculation (2.36%) for backend verification & admin tracking
     const gatewayFee = useMemo(() => {

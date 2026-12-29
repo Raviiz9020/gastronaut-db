@@ -187,19 +187,46 @@ export default function AdminMenuPage() {
     </Button>
   );
 
-  // Helper for starting price rendering
+  // Helper for starting price rendering (matches customer menu starting price logic)
   const getItemDisplayPrice = (item: MenuItemType): { price: string; isFrom: boolean } => {
-    if (item.price > 0) return { price: `₹${item.price.toFixed(0)}`, isFrom: false };
-    if (item.customizations && item.customizations.length > 0) {
-      const validPrices = item.customizations
-        .flatMap((g) => g.options)
-        .map((o) => o.price)
+    const isCustomizable = Boolean(item.customizations && item.customizations.length > 0);
+    const hasMandatoryOptions = item.customizations?.some((c) => Number(c.minSelect) > 0) ?? false;
+    const hasDiscount = Boolean(item.isDiscountActive && item.discountPrice && item.discountPrice > 0);
+
+    if (!isCustomizable) {
+      const simplePrice = hasDiscount ? item.discountPrice! : (item.price || 0);
+      return { price: `₹${simplePrice.toFixed(0)}`, isFrom: false };
+    }
+
+    const basePrice = hasMandatoryOptions ? 0 : (hasDiscount ? item.discountPrice! : (item.price || 0));
+    let mandatoryPrice = 0;
+
+    item.customizations!.forEach((c) => {
+      if (Number(c.minSelect) > 0 && c.options && c.options.length > 0) {
+        const prices = c.options
+          .map((o) => (item.isDiscountActive ? o.price : (o.originalPrice || o.price)))
+          .filter((p) => typeof p === 'number' && p >= 0);
+        if (prices.length > 0) {
+          mandatoryPrice += Math.min(...prices);
+        }
+      }
+    });
+
+    let startingPrice = basePrice + mandatoryPrice;
+    if (startingPrice === 0) {
+      const allPrices = item.customizations!
+        .flatMap((g) => g.options || [])
+        .map((o) => (item.isDiscountActive ? o.price : (o.originalPrice || o.price)))
         .filter((p) => typeof p === 'number' && p > 0);
-      if (validPrices.length > 0) {
-        return { price: `₹${Math.min(...validPrices).toFixed(0)}`, isFrom: true };
+      if (allPrices.length > 0) {
+        startingPrice = Math.min(...allPrices);
       }
     }
-    return { price: '₹0', isFrom: false };
+
+    return {
+      price: `₹${startingPrice.toFixed(0)}`,
+      isFrom: hasMandatoryOptions || (item.price === 0 && startingPrice > 0),
+    };
   };
 
   const StockInput = ({ item }: { item: MenuItemType }) => {
@@ -508,7 +535,7 @@ export default function AdminMenuPage() {
                             <span className="text-sm sm:text-base font-extrabold text-foreground">
                               {priceInfo.price}
                             </span>
-                            {item.discountPrice && item.discountPrice > 0 && !hasCustomizations && (
+                            {Boolean(item.discountPrice && item.discountPrice > 0 && !hasCustomizations) && (
                               <span className="text-[11px] text-muted-foreground line-through">
                                 ₹{item.price.toFixed(0)}
                               </span>

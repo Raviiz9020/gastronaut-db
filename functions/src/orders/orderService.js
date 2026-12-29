@@ -339,6 +339,7 @@ exports.createOrder = onCall(
       orderChannel,
       items,
       paymentMethod,
+      deliveryOptions = {},
       customerSnapshot = {},
       tableId,
       tableSessionId,
@@ -401,10 +402,11 @@ exports.createOrder = onCall(
       }
     }
 
-    // Validate Razorpay signature before starting transaction if Pay Now
+    // Validate Razorpay signature before starting transaction for Pay Now / ONLINE
+    const isRazorpayPayment = paymentMethod === 'Pay Now' || paymentMethod === 'ONLINE';
     const isOnlinePayment =
-      paymentMethod === 'Pay Now' || paymentMethod === 'UPI' || paymentMethod === 'PAY_NOW';
-    if (paymentMethod === 'Pay Now') {
+      isRazorpayPayment || paymentMethod === 'UPI' || paymentMethod === 'PAY_NOW';
+    if (isRazorpayPayment) {
       if (
         !paymentDetails?.razorpay_order_id ||
         !paymentDetails?.razorpay_payment_id ||
@@ -450,7 +452,7 @@ exports.createOrder = onCall(
 
       // Read delivery settings if needed
       let deliveryConfig = null;
-      if (orderChannel === 'ONLINE_DELIVERY') {
+      if (isOnlineAppOrder) {
         const settingsSnap = await transaction.get(db.collection('settings').doc('delivery_settings'));
         if (settingsSnap.exists) {
           deliveryConfig = settingsSnap.data();
@@ -500,7 +502,7 @@ exports.createOrder = onCall(
       let grandTotalAcrossVendors = 0;
 
       const customerUsername = isPosChannel ? vendorUsernames[0] : uid;
-      const resolvedCustomer = isDineInChannel
+      const baseCustomer = isDineInChannel
         ? {
             name: customerSnapshot?.name || `Table ${tableId}`,
             contact: customerSnapshot?.contact || '',
@@ -512,18 +514,33 @@ exports.createOrder = onCall(
             contact: customerSnapshot?.contact || '',
             address: customerSnapshot?.address || '',
             email: customerSnapshot?.email || '',
-            ...(orderChannel === 'ONLINE_DELIVERY'
-              ? {
-                  latitude: Number(customerSnapshot?.latitude || 0),
-                  longitude: Number(customerSnapshot?.longitude || 0),
-                }
-              : {}),
           };
 
       for (let idx = 0; idx < totalVendorCount; idx++) {
         const vUser = vendorUsernames[idx];
         const v = vendorMap[vUser];
         const reqVendorItems = itemsByVendor[vUser];
+
+        const perVendorOpt =
+          deliveryOptions && typeof deliveryOptions === 'object' ? deliveryOptions[vUser] : null;
+        const isVendorHomeDelivery =
+          isOnlineAppOrder &&
+          (perVendorOpt === 'Home Delivery' || (!perVendorOpt && orderChannel === 'ONLINE_DELIVERY'));
+
+        if (paymentMethod === 'COD' && !isVendorHomeDelivery) {
+          throw new HttpsError(
+            'invalid-argument',
+            'Cash on Delivery (COD) is only available for Home Delivery orders.'
+          );
+        }
+
+        const resolvedCustomer = isVendorHomeDelivery
+          ? {
+              ...baseCustomer,
+              latitude: Number(customerSnapshot?.latitude || 0),
+              longitude: Number(customerSnapshot?.longitude || 0),
+            }
+          : baseCustomer;
 
         if (isDineInChannel && !v.canAcceptDineIn) {
           throw new HttpsError(
@@ -544,17 +561,17 @@ exports.createOrder = onCall(
           verifiedItems.reduce((sum, i) => sum + i.price * i.quantity, 0).toFixed(2)
         );
 
-        const vendorDeliveryOption =
-          orderChannel === 'ONLINE_DELIVERY'
+        const vendorDeliveryOption = isOnlineAppOrder
+          ? isVendorHomeDelivery
             ? 'Home Delivery'
-            : orderChannel === 'ONLINE_PICKUP' || orderChannel === 'POS_TAKE_AWAY'
-            ? 'Self Pickup'
-            : 'Dine-In';
+            : 'Self Pickup'
+          : orderChannel === 'POS_TAKE_AWAY'
+          ? 'Self Pickup'
+          : 'Dine-In';
 
-        const { deliveryDistanceKm, deliveryCharge, distanceCalculationType } =
-          orderChannel === 'ONLINE_DELIVERY'
-            ? computeDeliveryCharge(deliveryConfig, v, customerSnapshot)
-            : { deliveryDistanceKm: 0, deliveryCharge: 0, distanceCalculationType: '' };
+        const { deliveryDistanceKm, deliveryCharge, distanceCalculationType } = isVendorHomeDelivery
+          ? computeDeliveryCharge(deliveryConfig, v, customerSnapshot)
+          : { deliveryDistanceKm: 0, deliveryCharge: 0, distanceCalculationType: '' };
 
         // HyperPoints validation (locking is handled by manageHyperPoints Cloud Run trigger)
         let pointsEarned = 0;
@@ -569,8 +586,10 @@ exports.createOrder = onCall(
               : Number(customerDocData?.lockedPoints || 0);
           const availableHp = Math.max(0, totalHp - lockedHp);
 
-          const minRedeemPoints = Number(v.rewardsConfig.minRedeemPoints || 0);
-          const pointValue = Number(v.rewardsConfig.pointValue || 1);
+          const minRedeemPoints = Number(
+            v.rewardsConfig.minRedemptionPoints ?? v.rewardsConfig.minRedeemPoints ?? 100
+          );
+          const pointValue = Number(v.rewardsConfig.pointValue || 0.25);
 
           if (availableHp < minRedeemPoints || availableHp <= 0) {
             throw new HttpsError(
@@ -579,8 +598,16 @@ exports.createOrder = onCall(
             );
           }
 
+          const maxRedeemablePoints = Math.min(Math.floor(availableHp / 100) * 100, 200);
+          if (maxRedeemablePoints <= 0) {
+            throw new HttpsError(
+              'failed-precondition',
+              'Insufficient available HyperPoints to redeem for this vendor.'
+            );
+          }
+
           const maxDiscount = originalSubtotal;
-          const potentialDiscount = availableHp * pointValue;
+          const potentialDiscount = maxRedeemablePoints * pointValue;
           discountAmount = Number(Math.min(potentialDiscount, maxDiscount).toFixed(2));
           pointsRedeemed = Math.ceil(discountAmount / pointValue);
         } else if (isOnlineAppOrder && v.isRewardsEnabled && v.rewardsConfig && uid !== vUser) {
@@ -665,7 +692,7 @@ exports.createOrder = onCall(
                 tableSessionId: tableSessionId || `${vUser}-table-${tableId}-${Date.now()}`,
               }
             : {}),
-          ...(orderChannel === 'ONLINE_DELIVERY'
+          ...(isVendorHomeDelivery
             ? {
                 deliveryDistanceKm,
                 deliveryCharge,

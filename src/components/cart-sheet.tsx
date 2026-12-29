@@ -71,7 +71,7 @@ export default function CartSheet({ open, onOpenChange }: CartSheetProps) {
 
   const PLATFORM_FEE = 5.0;
   const basePrice = totalPrice + totalDeliveryCharge - (redemptionDetails?.discountAmount || 0);
-  const finalPrice = basePrice > 0 ? parseFloat((basePrice + PLATFORM_FEE).toFixed(2)) : 0;
+  const finalPrice = totalPrice > 0 ? parseFloat((Math.max(0, basePrice) + PLATFORM_FEE).toFixed(2)) : 0;
   
   useEffect(() => {
     if (open && totalItems === 0) {

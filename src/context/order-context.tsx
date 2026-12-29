@@ -215,7 +215,7 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
     const newOrderIds: string[] = [];
 
     try {
-      // Group items by resolved orderChannel so mixed delivery/pickup carts work seamlessly
+      // Group items by resolved orderChannel, keeping all ONLINE_* vendors in one atomic call
       const itemsByChannel: Record<string, CartItem[]> = {};
       for (const item of cartItems) {
         const vUser = item.vendorUsername;
@@ -238,8 +238,9 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
         } else if (isPosTakeAway) {
           channel = 'POS_TAKE_AWAY';
         } else {
-          const opt = deliveryOptions && deliveryOptions[vUser];
-          channel = opt === 'Self Pickup' ? 'ONLINE_PICKUP' : 'ONLINE_DELIVERY';
+          // Use a single ONLINE_DELIVERY/ONLINE_PICKUP batch with deliveryOptions map so mixed carts stay atomic
+          const allSelfPickup = cartItems.every((ci) => deliveryOptions?.[ci.vendorUsername] === 'Self Pickup');
+          channel = allSelfPickup ? 'ONLINE_PICKUP' : 'ONLINE_DELIVERY';
         }
 
         if (!itemsByChannel[channel]) itemsByChannel[channel] = [];
@@ -259,6 +260,7 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
       for (const [channel, channelItems] of Object.entries(itemsByChannel)) {
         const res = await createOrderFn({
           orderChannel: channel,
+          deliveryOptions: deliveryOptions || {},
           items: channelItems.map((i) => ({
             menuItemId: i.id,
             id: i.id,
