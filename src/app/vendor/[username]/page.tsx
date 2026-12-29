@@ -59,7 +59,7 @@ import { useOrder } from '@/context/order-context';
 import OrderCustomizationSheet from '@/components/order-customization-sheet';
 import { useCart } from '@/context/cart-context';
 import CartSheet from '@/components/cart-sheet';
-import { createSlug, cn, getOrderNotes } from '@/lib/utils';
+import { createSlug, cn, getOrderNotes, getItemStartingPrice } from '@/lib/utils';
 import { auth, db } from '@/lib/firebase';
 import { collection, onSnapshot, query, where, getDoc, doc } from 'firebase/firestore';
 import jsPDF from 'jspdf';
@@ -891,11 +891,12 @@ function VendorMenuContent({
   };
 
   const filteredMenuItems = useMemo(() => {
+    const pricedItems = vendorMenuItems.filter(item => getItemStartingPrice(item) > 0);
     if (!searchQuery) {
-      return vendorMenuItems;
+      return pricedItems;
     }
     const lowercasedQuery = searchQuery.toLowerCase();
-    return vendorMenuItems.filter(item =>
+    return pricedItems.filter(item =>
       item.name.toLowerCase().includes(lowercasedQuery) ||
       item.description?.toLowerCase().includes(lowercasedQuery)
     );

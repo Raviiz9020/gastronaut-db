@@ -17,7 +17,8 @@ import { useOrder } from '@/context/order-context';
 import { useCart } from '@/context/cart-context';
 import { Star, Building, ShoppingCart, Loader2, Minus, Plus, Utensils, X, Sparkles, Gift, Search, Hand, Tag, ArrowLeft, Fingerprint, Leaf, Bike, Beef, ChevronDown, ChevronLeft, ChevronRight, Flame, Percent, UtensilsCrossed, MapPinOff, Zap, MapPin } from 'lucide-react';
 import { useVendor } from '@/context/vendor-context';
-import { cn } from '@/lib/utils';
+import { cn, getItemStartingPrice } from '@/lib/utils';
+export { getItemStartingPrice };
 import { useToast } from '@/hooks/use-toast';
 import { useOffer } from '@/context/offer-context';
 import MultiOfferSplashDialog from '@/components/multi-offer-splash-dialog';
@@ -175,53 +176,6 @@ const ZoomedImageOverlay = ({ item, onClose }: { item: { id: string; image: stri
       </motion.div>
     </motion.div>
   );
-};
-
-export const getItemStartingPrice = (item: MenuItemType): number => {
-  const isCustomizable = item.customizations && item.customizations.length > 0;
-  const hasMandatoryOptions = item.customizations?.some(c => Number(c.minSelect) > 0) ?? false;
-  const hasDiscount = !!(item.isDiscountActive && item.discountPrice && item.discountPrice > 0);
-
-  if (!isCustomizable) {
-    return hasDiscount ? item.discountPrice! : (item.price || 0);
-  }
-
-  const basePrice = hasMandatoryOptions ? 0 : (hasDiscount ? item.discountPrice! : (item.price || 0));
-
-  let mandatoryCustomizationsPrice = 0;
-  item.customizations?.forEach(c => {
-    if (Number(c.minSelect) > 0) {
-      const groupMinOptionPrice = Math.min(...c.options.map(o => {
-        return item.isDiscountActive ? o.price : (o.originalPrice || o.price);
-      }));
-      if (groupMinOptionPrice !== Infinity) {
-        mandatoryCustomizationsPrice += groupMinOptionPrice;
-      }
-    }
-  });
-
-  let calculatedPrice = basePrice + mandatoryCustomizationsPrice;
-
-  if (calculatedPrice === 0) {
-    let minOptPrice = Infinity;
-    item.customizations?.forEach(group => {
-      group.options.forEach(o => {
-        const optPrice = item.isDiscountActive ? o.price : (o.originalPrice || o.price);
-        if (optPrice < minOptPrice) {
-          minOptPrice = optPrice;
-        }
-      });
-    });
-    if (minOptPrice !== Infinity) {
-      calculatedPrice = minOptPrice;
-    }
-  }
-
-  if (calculatedPrice === 0 && item.price > 0) {
-    calculatedPrice = item.price;
-  }
-
-  return calculatedPrice;
 };
 
 const PopularPickItemCard = ({
@@ -1465,7 +1419,10 @@ export default function MenuPageContent() {
 
   const menuItemsToDisplay = useMemo(() => {
     const approvedVendorUsernames = new Set(vendorsToDisplay.map(v => v.username));
-    let baseItems = menuItems.filter(item => approvedVendorUsernames.has(item.vendorUsername));
+    let baseItems = menuItems.filter(item =>
+      approvedVendorUsernames.has(item.vendorUsername) &&
+      getItemStartingPrice(item) > 0
+    );
 
     const lowercasedItemQuery = itemSearchQuery.toLowerCase();
 
@@ -1646,7 +1603,10 @@ export default function MenuPageContent() {
 
   const categoriesToShow = useMemo(() => {
     const approvedVendorUsernames = new Set(vendorsToDisplay.map(v => v.username));
-    let itemsForCategories = menuItems.filter(item => approvedVendorUsernames.has(item.vendorUsername));
+    let itemsForCategories = menuItems.filter(item =>
+      approvedVendorUsernames.has(item.vendorUsername) &&
+      getItemStartingPrice(item) > 0
+    );
 
     if (filterMode === 'veg') {
       itemsForCategories = itemsForCategories.filter(item => item.isVeg);
@@ -1680,7 +1640,10 @@ export default function MenuPageContent() {
   const categoryItemCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     const approvedVendorUsernames = new Set(vendorsToDisplay.map(v => v.username));
-    let items = menuItems.filter(item => approvedVendorUsernames.has(item.vendorUsername));
+    let items = menuItems.filter(item =>
+      approvedVendorUsernames.has(item.vendorUsername) &&
+      getItemStartingPrice(item) > 0
+    );
 
     if (filterMode === 'veg') {
       items = items.filter(item => item.isVeg);
@@ -1772,7 +1735,8 @@ export default function MenuPageContent() {
     let items = menuItems.filter(item =>
       item.isPopular &&
       item.isAvailable &&
-      approvedVendorUsernames.has(item.vendorUsername)
+      approvedVendorUsernames.has(item.vendorUsername) &&
+      getItemStartingPrice(item) > 0
     );
 
     if (filterMode === 'veg') {
@@ -1916,7 +1880,10 @@ export default function MenuPageContent() {
   const filteredGlobalCategories = useMemo(() => {
     const approvedVendorUsernames = new Set(vendorsToDisplay.map(v => v.username));
 
-    let relevantItems = menuItems.filter(item => approvedVendorUsernames.has(item.vendorUsername));
+    let relevantItems = menuItems.filter(item =>
+      approvedVendorUsernames.has(item.vendorUsername) &&
+      getItemStartingPrice(item) > 0
+    );
 
     if (filterMode === 'veg') {
       relevantItems = relevantItems.filter(item => item.isVeg);

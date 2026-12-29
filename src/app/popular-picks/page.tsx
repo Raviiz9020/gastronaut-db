@@ -34,7 +34,7 @@ import { useToast } from '@/hooks/use-toast';
 import OrderCustomizationSheet from '@/components/order-customization-sheet';
 import SelfPickupDialog from '@/components/self-pickup-dialog';
 import FloatingCartBar from '@/components/floating-cart-bar';
-import { cn } from '@/lib/utils';
+import { cn, getItemStartingPrice } from '@/lib/utils';
 import { VendorStatusManager, isItemInStock } from '@/lib/vendorStatusManager';
 import { VendorStatus } from '@/types';
 
@@ -324,6 +324,7 @@ export default function PopularPicksPage() {
         item.isPopular &&
         item.isAvailable &&
         approvedVendorUsernames.has(item.vendorUsername) &&
+        getItemStartingPrice(item) > 0 &&
         isItemInStock(item, vendors.find((v) => v.username === item.vendorUsername)?.isInventory)
     );
 

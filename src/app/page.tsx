@@ -26,7 +26,7 @@ import {
 import { useOffer } from '@/context/offer-context';
 import { useOrder } from '@/context/order-context';
 import { useMenu } from '@/context/menu-context';
-import { createSlug } from '@/lib/utils';
+import { createSlug, getItemStartingPrice } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
@@ -183,6 +183,7 @@ export default function LandingPage() {
         (i) =>
           vendorMap.has(i.vendorUsername) &&
           i.isAvailable &&
+          getItemStartingPrice(i) > 0 &&
           i.image &&
           typeof i.image === 'string' &&
           i.image.startsWith('http') &&

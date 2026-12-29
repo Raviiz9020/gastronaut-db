@@ -3,6 +3,7 @@ import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { storage } from './firebase';
 import { ref, uploadString, getDownloadURL } from 'firebase/storage';
+import type { MenuItem } from '@/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -42,4 +43,52 @@ export const getOrderNotes = (notes: any, vendorUsername?: string): string => {
         return vals.join(' | ').trim();
     }
     return String(notes).trim();
+};
+
+// Computes the displayed starting price for a MenuItem (including mandatory/variant options)
+export const getItemStartingPrice = (item: MenuItem): number => {
+    const isCustomizable = item.customizations && item.customizations.length > 0;
+    const hasMandatoryOptions = item.customizations?.some(c => Number(c.minSelect) > 0) ?? false;
+    const hasDiscount = !!(item.isDiscountActive && item.discountPrice && item.discountPrice > 0);
+
+    if (!isCustomizable) {
+        return hasDiscount ? item.discountPrice! : (item.price || 0);
+    }
+
+    const basePrice = hasMandatoryOptions ? 0 : (hasDiscount ? item.discountPrice! : (item.price || 0));
+
+    let mandatoryCustomizationsPrice = 0;
+    item.customizations?.forEach(c => {
+        if (Number(c.minSelect) > 0) {
+            const groupMinOptionPrice = Math.min(...c.options.map(o => {
+                return item.isDiscountActive ? o.price : (o.originalPrice || o.price);
+            }));
+            if (groupMinOptionPrice !== Infinity) {
+                mandatoryCustomizationsPrice += groupMinOptionPrice;
+            }
+        }
+    });
+
+    let calculatedPrice = basePrice + mandatoryCustomizationsPrice;
+
+    if (calculatedPrice === 0) {
+        let minOptPrice = Infinity;
+        item.customizations?.forEach(group => {
+            group.options.forEach(o => {
+                const optPrice = item.isDiscountActive ? o.price : (o.originalPrice || o.price);
+                if (optPrice < minOptPrice) {
+                    minOptPrice = optPrice;
+                }
+            });
+        });
+        if (minOptPrice !== Infinity) {
+            calculatedPrice = minOptPrice;
+        }
+    }
+
+    if (calculatedPrice === 0 && item.price > 0) {
+        calculatedPrice = item.price;
+    }
+
+    return calculatedPrice;
 };
