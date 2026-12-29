@@ -27,6 +27,9 @@ import { sendTelegramNotification } from '@/ai/flows/send-telegram-notification'
 import { calculateDistanceInKm } from '@/lib/location-utils';
 import { getOrderNotes } from '@/lib/utils';
 
+const isStockOrAvailabilityError = (msg?: string) =>
+  /not enough stock|out of stock|no longer available|currently unavailable/i.test(msg || '');
+
 interface OrderContextType {
   orders: Order[];
   setOrders: Dispatch<SetStateAction<Order[]>>;
@@ -340,7 +343,9 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
 
     } catch (e: any) {
       console.error('Error adding order:', e);
-      toast({ title: 'Error', description: e.message || 'Failed to place order.', variant: 'destructive' });
+      if (!((isDineInFlow || paymentMethod === 'Pay at Counter') && isStockOrAvailabilityError(e?.message))) {
+        toast({ title: 'Error', description: e.message || 'Failed to place order.', variant: 'destructive' });
+      }
       throw e; // re-throw to be caught in component
     }
   };
@@ -420,99 +425,58 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
 
   const updateOrderItems: OrderContextType['updateOrderItems'] = async (orderId, newItems, customNotes) => {
     try {
-      const user = await ensureAuthUser();
+      await ensureAuthUser();
 
-      if (newItems.length === 0) {
-        await updateOrderStatus(orderId, 'Cancelled', 'Customer cleared all items during grace window');
+      const updateOrderItemsFn = httpsCallable<any, { success: boolean; orderId: string; cancelled?: boolean }>(
+        functionsAsiaSouth1,
+        'updateOrderItems'
+      );
+
+      const res = await updateOrderItemsFn({
+        orderId,
+        items: newItems.map((item) => ({
+          menuItemId: item.id,
+          id: item.id,
+          quantity: item.quantity,
+          customizationDetails: item.customizationDetails || {},
+          cartItemId: item.cartItemId,
+          round: item.round,
+          served: item.served,
+          servedAt: item.servedAt,
+        })),
+        ...(customNotes !== undefined ? { customNotes } : {}),
+      });
+
+      if (res.data?.cancelled || newItems.length === 0) {
         toast({ title: "Order Cancelled", description: "The order was cancelled as all items were removed." });
         return;
       }
 
-      await runTransaction(db, async (transaction) => {
-        const orderRef = doc(db, 'orders', orderId);
-        const orderSnap = await transaction.get(orderRef);
+      const updatedOrderSnap = await getDoc(doc(db, 'orders', orderId));
+      if (updatedOrderSnap.exists()) {
+        const updatedOrder = { orderId, ...updatedOrderSnap.data() } as Order;
 
-        if (!orderSnap.exists()) {
-          throw new Error('Order does not exist!');
-        }
-
-        const orderData = orderSnap.data() as Order;
-        const isOwnerVendor = orderData.vendorUsername === user.uid;
-        const isCustomer = orderData.customerUsername === user.uid;
-
-        if (!isOwnerVendor && !isCustomer) {
-          throw new Error('You do not have permission to edit this order.');
-        }
-
-        if (isCustomer && !isOwnerVendor) {
-          if (orderData.status !== 'Order Placed') {
-            throw new Error('Order is already being prepared by the kitchen and cannot be modified directly.');
-          }
-          const elapsedSec = (Date.now() - new Date(orderData.createdAt).getTime()) / 1000;
-          if (elapsedSec > 95) {
-            throw new Error('The 90-second modification grace window has expired. Please ask your server.');
-          }
-        }
-
-        const newTotalPrice = newItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-
-        if (orderData.deliveryOption !== 'Dine-In' && orderData.deliveryOption !== 'Self Pickup') {
-          const vendorRef = doc(db, 'vendors', orderData.vendorUsername);
-          const vendorSnap = await transaction.get(vendorRef);
-          if (vendorSnap.exists()) {
-            const vendorData = vendorSnap.data() as Vendor;
-            if (vendorData.minOrderAmount && newTotalPrice < vendorData.minOrderAmount) {
-              throw new Error(`The new total (₹${newTotalPrice.toFixed(2)}) is below the minimum order amount of ₹${vendorData.minOrderAmount.toFixed(2)}.`);
+        if (updatedOrder.deliveryOption !== 'Dine-In') {
+          const customerRef = doc(db, 'customers', updatedOrder.customerUsername);
+          const customerSnap = await getDoc(customerRef);
+          if (customerSnap.exists()) {
+            const customerToEmail = customerSnap.data() as Customer;
+            if (customerToEmail.email) {
+              await sendOrderModifiedEmail({
+                order: JSON.parse(JSON.stringify(updatedOrder)),
+                customer: JSON.parse(JSON.stringify(customerToEmail)),
+              });
             }
           }
         }
-
-        const itemsWithCorrectVendor = newItems.map(item => {
-          const cleaned = cleanOrderItem(item);
-          return {
-            ...cleaned,
-            vendorUsername: orderData.vendorUsername,
-            shopName: orderData.items[0]?.shopName || cleaned.shopName || ''
-          };
-        });
-
-        const updatePayload: any = {
-          items: itemsWithCorrectVendor,
-          totalPrice: newTotalPrice,
-          updatedAt: new Date().toISOString(),
-        };
-
-        if (customNotes !== undefined) {
-          updatePayload.customNotes = customNotes;
-        }
-
-        transaction.update(orderRef, updatePayload);
-      });
-
-      if (newItems.length > 0) {
-        const updatedOrderSnap = await getDoc(doc(db, 'orders', orderId));
-        if (updatedOrderSnap.exists()) {
-          const updatedOrder = { orderId, ...updatedOrderSnap.data() } as Order;
-
-          if (updatedOrder.deliveryOption !== 'Dine-In') {
-            const customerRef = doc(db, 'customers', updatedOrder.customerUsername);
-            const customerSnap = await getDoc(customerRef);
-            if (customerSnap.exists()) {
-              const customerToEmail = customerSnap.data() as Customer;
-              if (customerToEmail.email) {
-                await sendOrderModifiedEmail({
-                  order: JSON.parse(JSON.stringify(updatedOrder)),
-                  customer: JSON.parse(JSON.stringify(customerToEmail)),
-                });
-              }
-            }
-          }
-        }
-        toast({ title: "Order Updated!", description: "The items for this order have been successfully updated." });
       }
+      toast({ title: "Order Updated!", description: "The items for this order have been successfully updated." });
 
     } catch (e: any) {
       console.error('Error updating order items:', e);
+      if (isStockOrAvailabilityError(e?.message)) {
+        throw e;
+      }
       toast({ title: 'Update Failed', description: e.message || 'Could not update the order.', variant: 'destructive' });
     }
   };
@@ -548,11 +512,13 @@ export const OrderProvider = ({ children, setCurrentCustomer }: { children: Reac
       });
     } catch (e: any) {
       console.error('Error adding round to order:', e);
-      toast({
-        title: 'Could not send items',
-        description: e.message || 'Failed to add round to order.',
-        variant: 'destructive',
-      });
+      if (!isStockOrAvailabilityError(e?.message)) {
+        toast({
+          title: 'Could not send items',
+          description: e.message || 'Failed to add round to order.',
+          variant: 'destructive',
+        });
+      }
       throw e;
     }
   };

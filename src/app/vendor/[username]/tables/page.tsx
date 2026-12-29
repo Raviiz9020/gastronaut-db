@@ -38,6 +38,7 @@ import {
   Clock,
   Share2,
   ArrowLeftRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { generateDineInBillPdf, shareDineInBillPdf } from '@/lib/generateDineInBillPdf';
 import { useVendor } from '@/context/vendor-context';
@@ -1785,6 +1786,7 @@ export default function TableViewPage() {
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [customerOrderToCancel, setCustomerOrderToCancel] = useState<Order | null>(null);
+  const [stockAlertMessage, setStockAlertMessage] = useState<string | null>(null);
   const [todaysSales, setTodaysSales] = useState<number | null>(null);
   const [isFetchingSales, setIsFetchingSales] = useState(false);
 
@@ -2198,7 +2200,11 @@ export default function TableViewPage() {
         await updateOrderStatus(orderId, 'Cancelled', 'Vendor cleared all items from the table.');
       }
     } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
+      if (/not enough stock|out of stock|no longer available|currently unavailable/i.test(e?.message || '')) {
+        setStockAlertMessage(e.message);
+      } else {
+        toast({ title: "Error", description: e.message, variant: "destructive" });
+      }
     }
   };
 
@@ -2213,7 +2219,11 @@ export default function TableViewPage() {
         await updateOrderStatus(orderId, 'Cancelled', 'Vendor cleared all items from the table.');
       }
     } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
+      if (/not enough stock|out of stock|no longer available|currently unavailable/i.test(e?.message || '')) {
+        setStockAlertMessage(e.message);
+      } else {
+        toast({ title: "Error", description: e.message, variant: "destructive" });
+      }
     }
   };
 
@@ -2245,7 +2255,11 @@ export default function TableViewPage() {
         await addRoundToOrder(existingOrder.orderId, cartItems as any, notes);
         toast({ title: `⚡ Round ${nextRound} Added!`, description: `Added items to ${customerName}.` });
       } catch (e: any) {
-        toast({ title: "Error", description: e.message, variant: "destructive" });
+        if (/not enough stock|out of stock|no longer available|currently unavailable/i.test(e?.message || '')) {
+          setStockAlertMessage(e.message);
+        } else {
+          toast({ title: "Error", description: e.message, variant: "destructive" });
+        }
       }
     } else {
       try {
@@ -2260,7 +2274,11 @@ export default function TableViewPage() {
         });
         toast({ title: "Order Started", description: `${customerName} is now occupied.` });
       } catch (e: any) {
-        toast({ title: "Error", description: e.message, variant: "destructive" });
+        if (/not enough stock|out of stock|no longer available|currently unavailable/i.test(e?.message || '')) {
+          setStockAlertMessage(e.message);
+        } else {
+          toast({ title: "Error", description: e.message, variant: "destructive" });
+        }
       }
     }
   };
@@ -2543,6 +2561,27 @@ export default function TableViewPage() {
         onOpenChange={() => setCustomerOrderToCancel(null)}
         onConfirm={handleCustomerCancellationConfirm}
       />
+      <Dialog open={!!stockAlertMessage} onOpenChange={(open) => !open && setStockAlertMessage(null)}>
+        <DialogContent className="max-w-sm rounded-3xl p-6 text-center">
+          <DialogHeader className="items-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <DialogTitle className="text-lg font-bold">Out of Stock</DialogTitle>
+            <DialogDescription className="text-sm text-foreground/80">
+              {stockAlertMessage}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-2 sm:justify-center">
+            <Button
+              onClick={() => setStockAlertMessage(null)}
+              className="w-full sm:w-32 rounded-xl font-bold"
+            >
+              Got it
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

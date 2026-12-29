@@ -242,7 +242,7 @@ function validateAndPrepareStockUpdates(itemSnapshots, verifiedItems, vendorData
               if (Number(opt.stock) < cartItem.quantity) {
                 throw new HttpsError(
                   'failed-precondition',
-                  `Not enough stock for ${opt.name}. Only ${opt.stock} left.`
+                  `Not enough stock for ${itemData.name} (${opt.name}). Only ${opt.stock} left.`
                 );
               }
               opt.stock = Number(opt.stock) - cartItem.quantity;
@@ -885,6 +885,270 @@ exports.addOrderRound = onCall(
         success: true,
         orderId,
         orderRound: nextRound,
+        subtotal: newSubtotal,
+        totalPrice: newTotalPrice,
+      };
+    });
+
+    return result;
+  }
+);
+
+/**
+ * Callable Cloud Function: updateOrderItems
+ * Handles partial item edits (+ / - / remove / mark served) with exact stock-delta
+ * adjustments when vendorData.isInventory === true, and safe cancellation when empty.
+ */
+exports.updateOrderItems = onCall(
+  {
+    region: 'asia-south1',
+  },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError('unauthenticated', 'Authentication is required.');
+    }
+
+    const uid = request.auth.uid;
+    const { orderId, items, customNotes } = request.data || {};
+
+    if (!orderId || !Array.isArray(items)) {
+      throw new HttpsError('invalid-argument', 'orderId and items array are required.');
+    }
+
+    const result = await db.runTransaction(async (transaction) => {
+      // --- 1. READ PHASE ---
+      const orderRef = db.collection('orders').doc(orderId);
+      const orderSnap = await transaction.get(orderRef);
+
+      if (!orderSnap.exists) {
+        throw new HttpsError('not-found', 'Order does not exist.');
+      }
+
+      const orderData = orderSnap.data();
+      const isOwnerVendor =
+        orderData.vendorUsername === uid ||
+        (orderData.vendorUsername && orderData.vendorUsername.toLowerCase() === uid.toLowerCase());
+      const isCustomer = orderData.customerUsername === uid;
+
+      if (!isOwnerVendor && !isCustomer) {
+        throw new HttpsError('permission-denied', 'You do not have permission to edit this order.');
+      }
+
+      if (orderData.status === 'Delivered' || orderData.status === 'Cancelled') {
+        throw new HttpsError('failed-precondition', 'This order is already completed or closed.');
+      }
+
+      if (isCustomer && !isOwnerVendor) {
+        if (orderData.status !== 'Order Placed') {
+          throw new HttpsError(
+            'failed-precondition',
+            'Order is already being prepared by the kitchen and cannot be modified directly.'
+          );
+        }
+        const elapsedSec = (Date.now() - new Date(orderData.createdAt).getTime()) / 1000;
+        if (elapsedSec > 95) {
+          throw new HttpsError(
+            'failed-precondition',
+            'The 90-second modification grace window has expired. Please ask your server.'
+          );
+        }
+      }
+
+      // If all items were removed, cancel the order while keeping existing items intact
+      // so onOrderCancelled restores the remaining item(s) once with zero double-restore.
+      if (items.length === 0) {
+        transaction.update(orderRef, {
+          status: 'Cancelled',
+          cancellationReason: isOwnerVendor
+            ? 'Vendor cleared all items from the table.'
+            : 'Customer cleared all items during grace window',
+          updatedAt: new Date().toISOString(),
+        });
+        return { success: true, orderId, cancelled: true };
+      }
+
+      const vendorSnap = await transaction.get(db.collection('vendors').doc(orderData.vendorUsername));
+      if (!vendorSnap.exists) {
+        throw new HttpsError('not-found', 'Vendor not found.');
+      }
+      const vendorData = { username: orderData.vendorUsername, ...vendorSnap.data() };
+
+      const oldItems = Array.isArray(orderData.items) ? orderData.items : [];
+      const uniqueMenuIds = Array.from(
+        new Set([
+          ...oldItems.map((i) => i.menuItemId || i.id).filter(Boolean),
+          ...items.map((i) => i.menuItemId || i.id).filter(Boolean),
+        ])
+      );
+
+      const itemSnapshots = {};
+      for (const mId of uniqueMenuIds) {
+        const mSnap = await transaction.get(db.collection('menuItems').doc(mId));
+        if (mSnap.exists) {
+          itemSnapshots[mId] = mSnap.data();
+        }
+      }
+
+      // --- 2. COMPUTE & VALIDATE PHASE ---
+      const isDineInOrPos =
+        orderData.deliveryOption === 'Dine-In' ||
+        Boolean(orderData.tableId) ||
+        orderData.customerUsername === orderData.vendorUsername;
+
+      const verifiedNewItems = items.map((reqItem) => {
+        const mId = reqItem.menuItemId || reqItem.id;
+        const itemData = itemSnapshots[mId];
+        if (!itemData) {
+          throw new HttpsError('not-found', `Menu item ${mId} no longer exists.`);
+        }
+        const built = buildVerifiedOrderItem(
+          itemData,
+          { ...reqItem, menuItemId: mId },
+          vendorData,
+          Number(reqItem.round || orderData.orderRound || 1),
+          isDineInOrPos
+        );
+        return {
+          ...built,
+          served: Boolean(reqItem.served),
+          servedAt: reqItem.servedAt || null,
+        };
+      });
+
+      const newSubtotal = Number(
+        verifiedNewItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2)
+      );
+
+      if (orderData.deliveryOption !== 'Dine-In' && orderData.deliveryOption !== 'Self Pickup') {
+        if (vendorData.minOrderAmount && newSubtotal < Number(vendorData.minOrderAmount)) {
+          throw new HttpsError(
+            'failed-precondition',
+            `The new total (₹${newSubtotal.toFixed(2)}) is below the minimum order amount of ₹${Number(vendorData.minOrderAmount).toFixed(2)}.`
+          );
+        }
+      }
+
+      const newTotalPrice = Number(
+        Math.max(
+          0,
+          newSubtotal +
+            Number(orderData.deliveryCharge || 0) +
+            Number(orderData.platformFee || 0) -
+            Number(orderData.discountAmount || 0)
+        ).toFixed(2)
+      );
+
+      // Compute exact stock deltas (newQty - oldQty) when vendor.isInventory === true
+      const stockUpdates = [];
+      if (vendorData.isInventory === true) {
+        for (const mId of uniqueMenuIds) {
+          const itemData = itemSnapshots[mId];
+          if (!itemData) continue;
+
+          const oldForItem = oldItems.filter((i) => (i.menuItemId || i.id) === mId);
+          const newForItem = verifiedNewItems.filter((i) => i.menuItemId === mId);
+
+          const dbGroups = Array.isArray(itemData.customizations) ? itemData.customizations : [];
+          const isVariantBased =
+            Number(itemData.price || 0) === 0 ||
+            dbGroups.some((g) => (g.options || []).some((opt) => opt.stock !== undefined && opt.stock !== null));
+
+          const stockPayload = {};
+
+          if (dbGroups.length > 0) {
+            const oldOptCounts = {};
+            const newOptCounts = {};
+
+            for (const oi of oldForItem) {
+              for (const g of dbGroups) {
+                const sel = oi.customizationDetails?.[g.id];
+                const ids = Array.isArray(sel) ? sel : sel ? [sel] : [];
+                for (const optId of ids) {
+                  oldOptCounts[optId] = (oldOptCounts[optId] || 0) + Number(oi.quantity || 0);
+                }
+              }
+            }
+            for (const ni of newForItem) {
+              for (const g of dbGroups) {
+                const sel = ni.customizationDetails?.[g.id];
+                const ids = Array.isArray(sel) ? sel : sel ? [sel] : [];
+                for (const optId of ids) {
+                  newOptCounts[optId] = (newOptCounts[optId] || 0) + Number(ni.quantity || 0);
+                }
+              }
+            }
+
+            let modified = false;
+            const clonedCustomizations = JSON.parse(JSON.stringify(dbGroups));
+            for (const group of clonedCustomizations) {
+              for (const opt of group.options || []) {
+                if (opt.stock === undefined || opt.stock === null) continue;
+                const delta = (newOptCounts[opt.id] || 0) - (oldOptCounts[opt.id] || 0);
+                if (delta !== 0) {
+                  if (delta > 0 && Number(opt.stock) < delta) {
+                    throw new HttpsError(
+                      'failed-precondition',
+                      `Not enough stock for ${itemData.name} (${opt.name}). Only ${opt.stock} left.`
+                    );
+                  }
+                  opt.stock = Number(opt.stock) - delta;
+                  modified = true;
+                }
+              }
+            }
+
+            if (modified) {
+              stockPayload.customizations = clonedCustomizations;
+            }
+          }
+
+          if (!isVariantBased && itemData.stock !== undefined && itemData.stock !== null) {
+            const oldTotalQty = oldForItem.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+            const newTotalQty = newForItem.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+            const delta = newTotalQty - oldTotalQty;
+
+            if (delta !== 0) {
+              if (delta > 0 && Number(itemData.stock) < delta) {
+                throw new HttpsError(
+                  'failed-precondition',
+                  `Not enough stock for ${itemData.name}. Only ${itemData.stock} left.`
+                );
+              }
+              stockPayload.stock = FieldValue.increment(-delta);
+            }
+          }
+
+          if (Object.keys(stockPayload).length > 0) {
+            stockUpdates.push({
+              ref: db.collection('menuItems').doc(mId),
+              payload: stockPayload,
+            });
+          }
+        }
+      }
+
+      const updatePayload = {
+        items: verifiedNewItems,
+        subtotal: newSubtotal,
+        totalPrice: newTotalPrice,
+        amountPaid: newTotalPrice,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (customNotes !== undefined) {
+        updatePayload.customNotes = customNotes;
+      }
+
+      // --- 3. WRITE PHASE ---
+      transaction.update(orderRef, updatePayload);
+      for (const stockUpd of stockUpdates) {
+        transaction.update(stockUpd.ref, stockUpd.payload);
+      }
+
+      return {
+        success: true,
+        orderId,
+        cancelled: false,
         subtotal: newSubtotal,
         totalPrice: newTotalPrice,
       };
