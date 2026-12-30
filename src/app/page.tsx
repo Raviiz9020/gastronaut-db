@@ -22,6 +22,8 @@ import {
   Carousel,
   CarouselContent,
   CarouselItem,
+  CarouselPrevious,
+  CarouselNext,
 } from "@/components/ui/carousel"
 import { useOffer } from '@/context/offer-context';
 import { useOrder } from '@/context/order-context';
@@ -109,8 +111,9 @@ const ZoomedImageOverlay = ({ item, onClose }: { item: { id: string; image: stri
           <Image
             src={item.image || ''}
             alt={item.name}
-            layout="fill"
-            objectFit="cover"
+            fill
+            sizes="(max-width: 640px) 320px, 384px"
+            className="object-cover"
           />
         </motion.div>
       </motion.div>
@@ -257,6 +260,10 @@ export default function LandingPage() {
     Autoplay({ delay: 2000, stopOnInteraction: false, stopOnMouseEnter: true })
   );
 
+  const vendorPlugin = useRef(
+    Autoplay({ delay: 4500, stopOnInteraction: true, stopOnMouseEnter: true })
+  );
+
   const reviewPlugin = useRef(
     Autoplay({ delay: 3500, stopOnInteraction: true, stopOnMouseEnter: true })
   );
@@ -373,7 +380,7 @@ export default function LandingPage() {
     <>
       <div className={cn(
         "flex flex-col min-h-screen bg-background text-foreground transition-[padding] duration-300",
-        totalItems > 0 ? "pb-28 lg:pb-0" : "pb-16 lg:pb-0"
+        totalItems > 0 ? "pb-24 lg:pb-0" : "pb-0"
       )}>
         <Header />
         <AnimatePresence>
@@ -385,11 +392,11 @@ export default function LandingPage() {
           )}
         </AnimatePresence>
         <main className="flex-1">
-          <div className="container mx-auto px-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {/* ── HERO ──────────────────────────────────────────────── */}
-            <section className="py-4 md:py-16">
-              <div className="grid md:grid-cols-2 gap-8 items-center w-full">
+            <section className="py-4 md:py-10 lg:py-12">
+              <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-center w-full">
 
                 {/* ─── FOOD SHOWCASE HERO GRAPHIC ─ right side (desktop only to preserve mobile screen real estate) */}
                 <motion.div
@@ -398,7 +405,7 @@ export default function LandingPage() {
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                 >
-                  <div className="relative w-full max-w-xs sm:max-w-sm h-72 sm:h-84 flex items-center justify-center">
+                  <div className="relative w-full max-w-sm lg:max-w-md h-80 lg:h-[380px] flex items-center justify-center">
                     {/* Background Radial Glow */}
                     <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/25 via-amber-500/15 to-orange-500/10 blur-3xl" />
 
@@ -406,7 +413,7 @@ export default function LandingPage() {
                     <motion.div
                       animate={{ y: [0, -8, 0] }}
                       transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                      className="relative w-56 h-56 sm:w-64 sm:h-64 rounded-full p-2 bg-gradient-to-b from-primary/30 to-transparent shadow-2xl"
+                      className="relative w-56 h-56 sm:w-64 sm:h-64 lg:w-72 lg:h-72 rounded-full p-2 bg-gradient-to-b from-primary/30 to-transparent shadow-2xl"
                     >
                       <div className="relative w-full h-full rounded-full overflow-hidden border-4 border-card shadow-inner bg-muted">
                         <AnimatePresence mode="wait">
@@ -422,16 +429,16 @@ export default function LandingPage() {
                               src={currentHeroDish?.image || 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=600&auto=format&fit=crop&q=80'}
                               alt={currentHeroDish?.name || 'Delicious Food'}
                               fill
-                              sizes="(max-width: 640px) 224px, 256px"
+                              sizes="(max-width: 1024px) 256px, 288px"
                               className="object-cover hover:scale-105 transition-transform duration-700"
                               priority
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/15" />
-                            <div className="absolute bottom-3 inset-x-0 text-center px-4">
-                              <p className="text-xs font-bold text-white drop-shadow-md truncate">
+                            <div className="absolute bottom-4 inset-x-0 text-center px-4">
+                              <p className="text-xs lg:text-sm font-bold text-white drop-shadow-md truncate">
                                 {currentHeroDish?.name || 'Fresh Local Specialties'}
                               </p>
-                              <p className="text-[10px] text-amber-300 font-semibold drop-shadow-sm truncate">
+                              <p className="text-[11px] text-amber-300 font-semibold drop-shadow-sm truncate">
                                 {currentHeroDish?.shopName ? `by ${currentHeroDish.shopName}` : 'Freshly Prepared'}
                               </p>
                             </div>
@@ -444,17 +451,17 @@ export default function LandingPage() {
                     <motion.div
                       animate={{ y: [0, 6, 0] }}
                       transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
-                      className="absolute -top-2 -left-2 sm:left-0 bg-card/95 border border-primary/20 backdrop-blur-md px-3 py-1.5 rounded-2xl shadow-xl flex items-center gap-2 z-20"
+                      className="absolute top-1 left-0 lg:top-2 lg:-left-2 bg-card/95 border border-primary/20 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2.5 z-20"
                     >
-                      <div className="w-6 h-6 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
-                        <Clock className="h-3.5 w-3.5" />
+                      <div className="w-7 h-7 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
+                        <Clock className="h-4 w-4" />
                       </div>
                       <div className="text-left">
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          <span className="text-[10px] font-bold text-foreground">20-30 Min Delivery</span>
+                          <span className="text-[11px] lg:text-xs font-bold text-foreground whitespace-nowrap">20-30 Min Delivery</span>
                         </div>
-                        <p className="text-[9px] text-muted-foreground truncate max-w-[100px] sm:max-w-[120px]">
+                        <p className="text-[10px] lg:text-[11px] text-muted-foreground truncate max-w-[130px] lg:max-w-[150px]">
                           {userLocation?.addressName || 'In Your Society'}
                         </p>
                       </div>
@@ -464,10 +471,10 @@ export default function LandingPage() {
                     <motion.div
                       animate={{ y: [0, -6, 0] }}
                       transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
-                      className="absolute top-2 -right-2 sm:right-0 bg-card/95 border border-primary/20 backdrop-blur-md px-3 py-1.5 rounded-2xl shadow-xl flex items-center gap-2 z-20"
+                      className="absolute top-10 right-0 lg:top-12 lg:-right-2 bg-card/95 border border-primary/20 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2.5 z-20"
                     >
-                      <div className="w-6 h-6 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
-                        <Star className="h-3.5 w-3.5 fill-emerald-500 text-emerald-500" />
+                      <div className="w-7 h-7 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
+                        <Star className="h-4 w-4 fill-emerald-500 text-emerald-500" />
                       </div>
                       <AnimatePresence mode="wait">
                         <motion.div
@@ -478,7 +485,7 @@ export default function LandingPage() {
                           transition={{ duration: 0.3 }}
                           className="text-left"
                         >
-                          <span className="text-[10px] font-bold text-foreground">
+                          <span className="text-[11px] lg:text-xs font-bold text-foreground whitespace-nowrap">
                             {(currentHeroDish as any)?.calculatedRating || platformStats.avg} ⭐{' '}
                             {(currentHeroDish as any)?.ratingType === 'dish'
                               ? 'Dish'
@@ -487,7 +494,7 @@ export default function LandingPage() {
                                 : ''}{' '}
                             Rating
                           </span>
-                          <p className="text-[9px] text-muted-foreground">
+                          <p className="text-[10px] lg:text-[11px] text-muted-foreground whitespace-nowrap">
                             {(currentHeroDish as any)?.calculatedReviewCount > 0
                               ? `${(currentHeroDish as any).calculatedReviewCount}+ ${(currentHeroDish as any)?.ratingType === 'dish' ? 'Dish' : (currentHeroDish as any)?.ratingType === 'kitchen' ? 'Kitchen' : ''} Reviews`
                               : 'Verified Kitchen'}
@@ -500,16 +507,16 @@ export default function LandingPage() {
                     <motion.div
                       animate={{ y: [0, 5, 0] }}
                       transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut', delay: 0.8 }}
-                      className="absolute -bottom-2 -left-2 sm:left-2 bg-card/95 border border-primary/20 backdrop-blur-md px-3 py-1.5 rounded-2xl shadow-xl flex items-center gap-2 z-20"
+                      className="absolute bottom-1 left-2 lg:bottom-2 lg:left-4 bg-card/95 border border-primary/20 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2.5 z-20"
                     >
-                      <div className="w-6 h-6 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                        <ChefHat className="h-3.5 w-3.5" />
+                      <div className="w-7 h-7 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                        <ChefHat className="h-4 w-4" />
                       </div>
                       <div className="text-left">
-                        <span className="text-[10px] font-bold text-foreground">
+                        <span className="text-[11px] lg:text-xs font-bold text-foreground whitespace-nowrap">
                           {approvedVendorsCount > 0 ? `${approvedVendorsCount}+ Kitchens` : 'Local Kitchens'}
                         </span>
-                        <p className="text-[9px] text-muted-foreground">
+                        <p className="text-[10px] lg:text-[11px] text-muted-foreground whitespace-nowrap">
                           Fresh & Hygienic
                         </p>
                       </div>
@@ -618,12 +625,6 @@ export default function LandingPage() {
             {/* ── BROWSE BY CATEGORY ───────────────────────────────── */}
             {activeVendorCategories.length > 0 && (
               <section className="py-6">
-                <div className="flex items-center gap-2 mb-5">
-                  <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
-                    <LayoutGrid className="h-4 w-4 text-primary" />
-                  </div>
-                  <h2 className="text-xl font-bold font-headline">Browse by Category</h2>
-                </div>
                 <Carousel
                   plugins={[plugin.current]}
                   opts={{
@@ -632,26 +633,39 @@ export default function LandingPage() {
                   }}
                   className="w-full"
                 >
+                  <div className="flex items-center justify-between gap-2 mb-5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
+                        <LayoutGrid className="h-4 w-4 text-primary" />
+                      </div>
+                      <h2 className="text-xl font-bold font-headline">Browse by Category</h2>
+                    </div>
+                    <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                      <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                      <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                    </div>
+                  </div>
                   <CarouselContent className="-ml-2">
                     {activeVendorCategories.map((category) => (
-                      <CarouselItem key={category.id} className="basis-1/4 sm:basis-1/5 md:basis-1/6 lg:basis-1/8 pl-2">
+                      <CarouselItem key={category.id} className="basis-[28%] sm:basis-1/5 md:basis-1/6 lg:basis-[12.5%] pl-2">
                         <Link href={`/menu?vendorCategory=${encodeURIComponent(category.name)}`} passHref>
                           <div className="flex flex-col items-center gap-2 group cursor-pointer">
-                            <div className="relative w-20 h-20 rounded-full bg-muted flex items-center justify-center overflow-hidden transition-all duration-300 group-hover:shadow-lg group-hover:border-primary border-2 border-transparent group-hover:scale-105">
+                            <div className="relative w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-muted flex items-center justify-center overflow-hidden transition-all duration-300 group-hover:shadow-lg group-hover:border-primary border-2 border-transparent group-hover:scale-105">
                               {category.imageUrl ? (
                                 <Image
                                   src={category.imageUrl}
                                   alt={category.name}
-                                  layout="fill"
+                                  fill
+                                  sizes="(max-width: 640px) 68px, 80px"
                                   className="object-cover"
                                   placeholder={category.blurDataUrl ? 'blur' : 'empty'}
                                   blurDataURL={category.blurDataUrl}
                                 />
                               ) : (
-                                <Building className="h-10 w-10 text-muted-foreground group-hover:text-primary transition-colors" />
+                                <Building className="h-8 w-8 sm:h-10 sm:w-10 text-muted-foreground group-hover:text-primary transition-colors" />
                               )}
                             </div>
-                            <p className="text-xs font-semibold text-center">{category.name}</p>
+                            <p className="text-xs font-semibold text-center leading-tight line-clamp-2">{category.name}</p>
                           </div>
                         </Link>
                       </CarouselItem>
@@ -663,28 +677,37 @@ export default function LandingPage() {
 
             {/* ── FIND BY BUDGET ───────────────────────────────────── */}
             <section className="py-6 mt-2">
-              <div className="bg-muted/50 rounded-3xl p-6 border border-primary/10">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div className="flex-1">
+              <div className="bg-muted/50 rounded-3xl p-6 lg:p-8 border border-primary/10">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 lg:gap-8">
+                  <div className="md:max-w-xs shrink-0">
                     <div className="flex items-center gap-2 mb-1">
                       <Search className="h-4 w-4 text-primary" />
-                      <h2 className="text-base font-bold font-headline">Find Items in Your Budget</h2>
+                      <h2 className="text-base sm:text-lg font-bold font-headline">Find Items in Your Budget</h2>
                     </div>
-                    <p className="text-xs text-muted-foreground mb-4">
+                    <p className="text-xs sm:text-sm text-muted-foreground">
                       Drag to set your max budget: <span className="font-bold text-primary">₹{priceRange}</span>
                     </p>
+                  </div>
+                  <div className="flex-1 w-full md:max-w-xl">
                     <Slider
                       defaultValue={[priceRange]}
                       max={1000}
                       step={50}
                       onValueChange={(value) => setPriceRange(value[0])}
-                      className="flex-1"
+                      className="w-full"
                     />
+                    <div className="flex justify-between mt-2 text-[10px] sm:text-[11px] font-medium text-muted-foreground">
+                      <span>₹0</span>
+                      <span>₹250</span>
+                      <span>₹500</span>
+                      <span>₹750</span>
+                      <span>₹1000</span>
+                    </div>
                   </div>
                   <Button
                     size="lg"
                     onClick={handlePriceFilterClick}
-                    className="sm:self-end font-semibold shadow-xs"
+                    className="font-semibold shadow-xs shrink-0 md:px-7"
                   >
                     <Search className="mr-2 h-5 w-5" />
                     Find
@@ -695,16 +718,8 @@ export default function LandingPage() {
 
             {/* ── POPULAR OFFERS ───────────────────────────────────── */}
             {vendorsWithOffers.length > 0 && (
-              <section className="py-6 bg-muted/50 rounded-3xl mt-6">
-                <div className="flex justify-between items-center px-4 mb-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Gift className="h-5 w-5 text-destructive" />
-                      <h2 className="text-xl font-bold font-headline">Popular Offers</h2>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-0.5 pl-7">Limited-time deals from local vendors</p>
-                  </div>
-                </div>
+              <section className="py-6 bg-muted/50 border border-border/40 rounded-3xl mt-6">
+                <div className="px-4 sm:px-6">
                 <Carousel
                   plugins={[
                     Autoplay({ delay: 3000, stopOnInteraction: true, stopOnMouseEnter: true })
@@ -715,11 +730,24 @@ export default function LandingPage() {
                   }}
                   className="w-full"
                 >
+                  <div className="flex justify-between items-center gap-2 mb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Gift className="h-5 w-5 text-destructive" />
+                        <h2 className="text-xl font-bold font-headline">Popular Offers</h2>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 pl-7">Limited-time deals from local vendors</p>
+                    </div>
+                    <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                      <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 bg-background/80 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                      <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 bg-background/80 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                    </div>
+                  </div>
                   <CarouselContent className="-ml-4">
                     {vendorsWithOffers.map((vendor) => {
                       const firstOffer = activeOffers.find(o => !o.vendorUsername || o.vendorUsername === vendor.username);
                       return (
-                        <CarouselItem key={vendor.username} className="basis-3/4 sm:basis-1/2 md:basis-1/3 lg:basis-1/4 pl-4">
+                        <CarouselItem key={vendor.username} className="basis-[82%] sm:basis-1/2 md:basis-1/3 lg:basis-1/4 pl-4">
                           <Card
                             className="rounded-2xl overflow-hidden group h-full flex flex-col text-left bg-card/90 border border-border/60 backdrop-blur-sm cursor-pointer transition-all duration-300 hover:shadow-xl hover:border-primary/40 hover:-translate-y-1"
                             onClick={() => handleVendorOfferClick(vendor)}
@@ -761,40 +789,45 @@ export default function LandingPage() {
                     })}
                   </CarouselContent>
                 </Carousel>
+                </div>
               </section>
             )}
 
             {/* ── POPULAR VENDORS ──────────────────────────────────── */}
-            <section className="py-6 bg-muted/50 rounded-3xl mt-6">
-              <div className="flex justify-between items-center px-4 mb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Store className="h-5 w-5 text-destructive" />
-                    <h2 className="text-xl font-bold font-headline">Popular Vendors</h2>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5 pl-7">Top-rated local shops near you</p>
-                </div>
-                {popularVendors.length > 0 && (
-                  <Link href="/vendor-details" passHref>
-                    <Button variant="link" className="text-primary pr-0">
-                      See all
-                    </Button>
-                  </Link>
-                )}
-              </div>
-              <div>
+            <section className="py-6 bg-muted/50 border border-border/40 rounded-3xl mt-6">
+              <div className="px-4 sm:px-6">
                 {popularVendors.length > 0 ? (
                   <Carousel
-                    plugins={[plugin.current]}
+                    plugins={[vendorPlugin.current]}
                     opts={{
                       align: "start",
                       loop: popularVendors.length > 4,
                     }}
                     className="w-full"
                   >
+                    <div className="flex justify-between items-center gap-2 mb-4">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Store className="h-5 w-5 text-destructive" />
+                          <h2 className="text-xl font-bold font-headline">Popular Vendors</h2>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5 pl-7">Top-rated local shops near you</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Link href="/vendor-details" passHref>
+                          <Button variant="link" className="text-primary pr-1 sm:pr-2">
+                            See all
+                          </Button>
+                        </Link>
+                        <div className="hidden md:flex items-center gap-1.5">
+                          <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 bg-background/80 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                          <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 bg-background/80 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                        </div>
+                      </div>
+                    </div>
                     <CarouselContent className="-ml-4">
                       {popularVendors.map((vendor, index) => (
-                        <CarouselItem key={`${vendor.username}-${index}`} className="basis-full sm:basis-1/2 md:basis-1/3 lg:basis-1/4 pl-4">
+                        <CarouselItem key={`${vendor.username}-${index}`} className="basis-[86%] sm:basis-1/2 md:basis-1/3 lg:basis-1/4 pl-4">
                           <VendorCard
                             vendor={vendor}
                             offers={activeOffers}
@@ -834,21 +867,21 @@ export default function LandingPage() {
             </section>
 
             {/* ── PARTNER WITH US (VENDOR ACQUISITION CTA) ─────────── */}
-            <section className="py-8 my-4">
-              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary/10 via-card to-primary/5 border border-primary/20 p-8 sm:p-10 shadow-lg">
-                <div className="flex flex-col md:flex-row items-center justify-between gap-8 relative z-10">
-                  <div className="max-w-xl text-center md:text-left">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-bold uppercase tracking-wider mb-3">
+            <section className="py-6 sm:py-8 my-2 sm:my-4">
+              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary/10 via-card to-primary/5 border border-primary/20 p-5 sm:p-8 md:p-10 shadow-lg">
+                <div className="flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-8 relative z-10">
+                  <div className="max-w-xl text-center lg:text-left">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary/15 text-primary text-[11px] sm:text-xs font-bold uppercase tracking-wider mb-2.5 sm:mb-3">
                       <Store className="h-3.5 w-3.5" />
                       For Restaurants, Home Chefs & Cloud Kitchens
                     </span>
-                    <h2 className="text-2xl sm:text-3xl font-extrabold font-headline tracking-tight text-foreground">
+                    <h2 className="text-xl sm:text-3xl font-extrabold font-headline tracking-tight text-foreground">
                       Grow Your Food Business in Your Society
                     </h2>
-                    <p className="text-sm text-muted-foreground mt-2.5 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-2 sm:mt-2.5 leading-relaxed">
                       Reach hundreds of hungry neighbors in your residential area with zero setup hassle. List your menu, accept digital orders, and manage deliveries effortlessly.
                     </p>
-                    <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-5 text-xs font-semibold text-foreground/80">
+                    <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-3.5 gap-y-2 sm:gap-4 mt-3.5 sm:mt-5 text-[11px] sm:text-xs font-semibold text-foreground/80">
                       <span className="flex items-center gap-1.5">
                         <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                         0% Commission on Day 1
@@ -868,7 +901,7 @@ export default function LandingPage() {
                     </div>
 
                     {/* Direct Contact & Support info */}
-                    <div className="mt-5 pt-4 border-t border-primary/15 flex flex-wrap items-center justify-center md:justify-start gap-2.5 sm:gap-3 text-xs">
+                    <div className="mt-5 pt-4 border-t border-primary/15 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3 text-xs">
                       <span className="text-muted-foreground font-medium text-[11px] w-full sm:w-auto">
                         Quick Onboarding Support:
                       </span>
@@ -891,12 +924,12 @@ export default function LandingPage() {
                     </div>
                   </div>
 
-                  <div className="shrink-0 flex flex-col items-center sm:items-end gap-3 w-full sm:w-auto">
-                    <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                  <div className="shrink-0 flex flex-col items-center sm:items-end gap-2.5 sm:gap-3 w-full sm:w-auto">
+                    <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
                       <Link href="/partner" passHref className="w-full sm:w-auto">
                         <Button
                           size="lg"
-                          className="rounded-2xl px-6 py-5 text-sm font-bold shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-105 transition-all duration-300 gap-2 w-full sm:w-auto"
+                          className="rounded-2xl px-6 py-3.5 sm:py-5 text-sm font-bold shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-105 transition-all duration-300 gap-2 w-full sm:w-auto"
                         >
                           <Store className="h-4 w-4" />
                           Partner with Us
@@ -907,7 +940,7 @@ export default function LandingPage() {
                         <Button
                           size="lg"
                           variant="outline"
-                          className="rounded-2xl px-5 py-5 text-sm font-semibold border-primary/30 hover:bg-primary/10 transition-all duration-300 gap-1.5 w-full sm:w-auto"
+                          className="rounded-2xl px-5 py-3.5 sm:py-5 text-sm font-semibold border-primary/30 hover:bg-primary/10 transition-all duration-300 gap-1.5 w-full sm:w-auto"
                         >
                           Vendor Login
                         </Button>
@@ -948,10 +981,14 @@ export default function LandingPage() {
                   }}
                   className="w-full"
                 >
+                  <div className="hidden md:flex items-center justify-end gap-1.5 mb-3">
+                    <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                    <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+                  </div>
                   <CarouselContent className="-ml-4">
                     {reviews.map((review, index) => (
                       <CarouselItem key={index} className="basis-full sm:basis-1/2 md:basis-1/3 pl-4">
-                        <Card className="bg-muted/50 rounded-3xl h-full border-l-4 border-primary/50">
+                        <Card className="bg-card/90 rounded-2xl h-full border border-border/60 shadow-sm hover:border-primary/30 transition-colors">
                           <CardContent className="p-5 flex flex-col h-full">
                             <div className="flex items-center gap-1 mb-3">
                               {[...Array(review.rating)].map((_, i) => (
@@ -982,20 +1019,25 @@ export default function LandingPage() {
 
         {/* ── FOOTER ───────────────────────────────────────────────── */}
         <footer className="border-t border-primary/10 mt-8 pb-10 lg:pb-6">
-          <div className="container mx-auto px-4 py-6">
-            <p className="text-center text-xs text-muted-foreground mb-4 font-medium">
-              HyperDelivery — Taste the difference, delivered to your door.
-            </p>
-            <div className="flex flex-col md:flex-row justify-between items-center gap-3">
-              <div className="flex flex-wrap justify-center md:justify-start items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                <Link href="/about" className="hover:text-primary">About</Link>
-                <Link href="/partner" className="hover:text-primary font-semibold text-primary">Partner with Us</Link>
-                <Link href="/contact" className="hover:text-primary">Contact</Link>
-                <Link href="/privacy-policy" className="hover:text-primary">Privacy Policy</Link>
-                <Link href="/terms-of-service" className="hover:text-primary">Terms of Service</Link>
-                <Link href="/cancellation-refund-policy" className="hover:text-primary">Cancellation & Refunds</Link>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-4 lg:gap-6">
+              <div className="text-center lg:text-left">
+                <p className="font-headline font-bold text-sm text-foreground">
+                  Hyper<span className="text-primary">Delivery</span>
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Taste the difference, delivered to your door.
+                </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                <Link href="/about" className="hover:text-primary transition-colors">About</Link>
+                <Link href="/partner" className="hover:text-primary font-semibold text-primary transition-colors">Partner with Us</Link>
+                <Link href="/contact" className="hover:text-primary transition-colors">Contact</Link>
+                <Link href="/privacy-policy" className="hover:text-primary transition-colors">Privacy Policy</Link>
+                <Link href="/terms-of-service" className="hover:text-primary transition-colors">Terms of Service</Link>
+                <Link href="/cancellation-refund-policy" className="hover:text-primary transition-colors">Cancellation & Refunds</Link>
+              </div>
+              <div className="flex items-center justify-center lg:justify-end gap-3">
                 <Link
                   href="/benefits"
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-pink-500/10 hover:bg-pink-500/20 text-pink-600 dark:text-pink-400 text-xs font-semibold transition-all border border-pink-500/25 shadow-xs"
@@ -1020,6 +1062,7 @@ export default function LandingPage() {
         open={isLocationDialogOpen}
         onOpenChange={setIsLocationDialogOpen}
         onLocationSelected={() => router.push('/menu')}
+        className="hidden"
       />
       <FloatingCartBar />
     </>

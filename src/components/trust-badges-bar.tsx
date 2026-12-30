@@ -35,16 +35,16 @@ export default function TrustBadgesBar() {
           return (
             <div
               key={i}
-              className="flex items-center gap-3 p-3.5 rounded-2xl bg-muted/40 border border-border/40 hover:border-primary/20 hover:bg-card transition-all duration-300 shadow-sm"
+              className="flex flex-col items-center text-center sm:flex-row sm:items-center sm:text-left gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl bg-muted/40 border border-border/40 hover:border-primary/20 hover:bg-card transition-all duration-300 shadow-sm"
             >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <Icon className="h-5 w-5" />
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
               <div className="min-w-0">
-                <h4 className="font-bold text-xs sm:text-sm text-foreground truncate">
+                <h4 className="font-bold text-xs sm:text-sm text-foreground leading-snug">
                   {pillar.title}
                 </h4>
-                <p className="text-[11px] text-muted-foreground truncate">
+                <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
                   {pillar.desc}
                 </p>
               </div>

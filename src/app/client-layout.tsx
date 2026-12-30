@@ -50,7 +50,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <OrderProvider setCurrentCustomer={setCurrentCustomer}>
-      <div className="flex-1 flex flex-col pb-16 lg:pb-0">
+      <div className="flex-1 flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
         <main className={cn('flex-1 flex flex-col')}>{children}</main>
       </div>
       <MobileBottomNav />

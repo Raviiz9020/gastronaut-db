@@ -15,7 +15,7 @@ import { useMenu } from '@/context/menu-context';
 import { useSpecialMenu } from '@/context/special-menu-context';
 import { useOrder } from '@/context/order-context';
 import { useCart } from '@/context/cart-context';
-import { Star, Building, ShoppingCart, Loader2, Minus, Plus, Utensils, X, Sparkles, Gift, Search, Hand, Tag, ArrowLeft, Fingerprint, Leaf, Bike, Beef, ChevronDown, ChevronLeft, ChevronRight, Flame, Percent, UtensilsCrossed, MapPinOff, Zap, MapPin } from 'lucide-react';
+import { Star, Building, Store, ShoppingCart, Loader2, Minus, Plus, Utensils, X, Sparkles, Gift, Search, Hand, Tag, ArrowLeft, Fingerprint, Leaf, Bike, Beef, ChevronDown, ChevronLeft, ChevronRight, Flame, Percent, UtensilsCrossed, MapPinOff, Zap, MapPin } from 'lucide-react';
 import { useVendor } from '@/context/vendor-context';
 import { cn, getItemStartingPrice } from '@/lib/utils';
 export { getItemStartingPrice };
@@ -39,6 +39,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import FloatingCartBar from '@/components/floating-cart-bar';
+import VendorCard from '@/components/vendor-card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useLocation } from '@/context/location-context';
 import { useCustomer } from '@/context/customer-context';
@@ -168,8 +169,9 @@ const ZoomedImageOverlay = ({ item, onClose }: { item: { id: string; image: stri
           <Image
             src={item.image || ''}
             alt={item.name}
-            layout="fill"
-            objectFit="cover"
+            fill
+            sizes="(max-width: 640px) 320px, 384px"
+            className="object-cover"
             unoptimized={typeof item.image === 'string' && item.image.startsWith('data:')}
           />
         </motion.div>
@@ -280,8 +282,8 @@ const PopularPickItemCard = ({
                 }
                 if (maxPct > 0 && isItemEffectivelyAvailable) {
                   return (
-                    <div className="absolute top-1 left-1 z-10 bg-destructive text-white text-[8px] font-bold px-1 py-0.5 rounded-md shadow flex items-center gap-0.5">
-                      <Tag className="h-2 w-2 fill-current" />
+                    <div className="absolute top-1 left-1 z-10 bg-destructive text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow flex items-center gap-0.5">
+                      <Tag className="h-2.5 w-2.5 fill-current" />
                       {maxPct}%
                     </div>
                   );
@@ -292,7 +294,7 @@ const PopularPickItemCard = ({
               {/* Shop Closed / Out of Stock Overlay */}
               {!isItemEffectivelyAvailable && (
                 <div className="absolute inset-0 bg-background/80 backdrop-blur-[1px] flex items-center justify-center z-20 p-1">
-                  <span className="text-foreground font-bold text-[9px] text-center px-1.5 py-0.5 rounded-full bg-muted/95 border border-border shadow-xs">
+                  <span className="text-foreground font-bold text-[10px] text-center px-2 py-0.5 rounded-full bg-muted/95 border border-border shadow-xs">
                     {!isShopOpen ? (shopStatus?.msg || 'Closed') : 'Sold Out'}
                   </span>
                 </div>
@@ -302,25 +304,25 @@ const PopularPickItemCard = ({
             {/* Content Details */}
             <div className="pt-1.5 px-0.5 flex-1 flex flex-col justify-between">
               <div>
-                <h3 className="font-semibold text-[11px] leading-snug line-clamp-2 h-7 text-foreground" title={item.name}>
+                <h3 className="font-semibold text-xs leading-snug line-clamp-2 min-h-[2rem] text-foreground" title={item.name}>
                   {item.name}
                 </h3>
                 {vendor && (
-                  <p className="text-[9px] text-muted-foreground truncate leading-tight mt-0.5">
+                  <p className="text-[10px] text-muted-foreground truncate leading-tight mt-0.5">
                     {vendor.shopName}
                   </p>
                 )}
               </div>
 
               {/* Price & Action Row */}
-              <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-border/30">
-                <div className="font-bold text-[11px] text-foreground">
+              <div className="flex items-center justify-between mt-1.5 pt-1.5 border-t border-border/30 gap-1">
+                <div className="font-bold text-xs text-foreground">
                   {hasDiscount && !isCustomizable ? (
                     <span className="flex items-baseline gap-1">
                       <span className="text-red-600 dark:text-red-400">
                         ₹{item.discountPrice?.toFixed(0)}
                       </span>
-                      <span className="text-[9px] text-muted-foreground line-through font-normal">
+                      <span className="text-[10px] text-muted-foreground line-through font-normal">
                         ₹{item.price.toFixed(0)}
                       </span>
                     </span>
@@ -329,48 +331,62 @@ const PopularPickItemCard = ({
                   )}
                 </div>
 
-                <div className="flex items-center">
+                <div className="flex items-center shrink-0">
                   {!isCustomizable ? (
                     simpleQuantity > 0 && isItemEffectivelyAvailable ? (
                       <div className="flex items-center gap-0.5 bg-primary/10 rounded-full px-1 py-0.5">
-                        <button className="h-4 w-4 rounded-full flex items-center justify-center text-primary hover:bg-primary/20 transition-colors" onClick={(e) => handleSimpleQuantityChange(e, -1)}>
-                          <Minus className="h-2.5 w-2.5" />
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          className="h-6 w-6 rounded-full flex items-center justify-center text-primary hover:bg-primary/20 active:bg-primary/30 transition-colors"
+                          onClick={(e) => handleSimpleQuantityChange(e, -1)}
+                        >
+                          <Minus className="h-3 w-3" />
                         </button>
-                        <span className="font-bold text-[10px] text-primary px-0.5">{simpleQuantity}</span>
-                        <button className="h-4 w-4 rounded-full flex items-center justify-center text-primary hover:bg-primary/20 transition-colors" onClick={(e) => handleSimpleQuantityChange(e, 1)}>
-                          <Plus className="h-2.5 w-2.5" />
+                        <span className="font-bold text-[11px] text-primary min-w-[14px] text-center">{simpleQuantity}</span>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          className="h-6 w-6 rounded-full flex items-center justify-center text-primary hover:bg-primary/20 active:bg-primary/30 transition-colors"
+                          onClick={(e) => handleSimpleQuantityChange(e, 1)}
+                        >
+                          <Plus className="h-3 w-3" />
                         </button>
                       </div>
                     ) : (
                       <Button
                         size="icon"
-                        className="h-5 w-5 rounded-full shadow-xs text-primary-foreground bg-primary hover:bg-primary/90"
+                        aria-label={`Add ${item.name}`}
+                        className="h-7 w-7 rounded-full shadow-xs text-primary-foreground bg-primary hover:bg-primary/90"
                         onClick={(e) => handleAction(e, item)}
                         disabled={!isItemEffectivelyAvailable}
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-3.5 w-3.5" />
                       </Button>
                     )
                   ) : (
                     totalQuantity > 0 && isItemEffectivelyAvailable ? (
-                      <div className="flex items-center gap-0.5 bg-purple-500/10 rounded-full px-1.5 py-0.5">
-                        <span className="font-bold text-[10px] text-purple-600 dark:text-purple-400">{totalQuantity}</span>
+                      <div className="flex items-center gap-0.5 bg-purple-500/10 rounded-full pl-2 pr-0.5 py-0.5">
+                        <span className="font-bold text-[11px] text-purple-600 dark:text-purple-400">{totalQuantity}</span>
                         <button
-                          className="h-4 w-4 rounded-full flex items-center justify-center text-purple-600 hover:bg-purple-500/20 ml-0.5"
+                          type="button"
+                          aria-label={`Customize ${item.name}`}
+                          className="h-6 w-6 rounded-full flex items-center justify-center text-purple-600 hover:bg-purple-500/20 active:bg-purple-500/30 ml-0.5"
                           onClick={(e) => handleAction(e, item)}
                         >
-                          <Plus className="h-2.5 w-2.5" />
+                          <Plus className="h-3 w-3" />
                         </button>
                       </div>
                     ) : (
                       <Button
                         size="icon"
                         variant="outline"
-                        className="h-5 w-5 rounded-full border-primary/40 text-primary hover:bg-primary hover:text-white"
+                        aria-label={`Customize ${item.name}`}
+                        className="h-7 w-7 rounded-full border-primary/40 text-primary hover:bg-primary hover:text-white"
                         onClick={(e) => handleAction(e, item)}
                         disabled={!isItemEffectivelyAvailable}
                       >
-                        <ChevronDown className="h-2.5 w-2.5" />
+                        <ChevronDown className="h-3.5 w-3.5" />
                       </Button>
                     )
                   )}
@@ -472,12 +488,12 @@ const MenuItemCard = ({
       className="h-full scroll-mt-24"
     >
       <Card className={cn(
-        "w-full h-full flex flex-col overflow-hidden border-border/60 hover:border-primary/40 shadow-sm hover:shadow-md transition-all duration-300 rounded-3xl bg-card relative group",
+        "w-full h-full flex flex-col overflow-hidden border-border/60 hover:border-primary/40 shadow-sm hover:shadow-md transition-all duration-300 rounded-2xl sm:rounded-3xl bg-card relative group",
         !isItemEffectivelyAvailable && "border-border/40 bg-card/60 shadow-none hover:border-border/40",
         isHighlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background shadow-lg shadow-primary/20 border-primary"
       )}>
-        <CardContent className="p-4 sm:p-5 relative flex-1 flex flex-col">
-          <div className="flex flex-row items-stretch justify-between gap-4 flex-1">
+        <CardContent className="p-3 sm:p-5 relative flex-1 flex flex-col">
+          <div className="flex flex-row items-stretch justify-between gap-3 sm:gap-4 flex-1">
             {/* Left side: Info */}
             <div className="flex-1 flex flex-col justify-between">
               <div>
@@ -563,11 +579,11 @@ const MenuItemCard = ({
             </div>
 
             {/* Right side: Image + Floating ADD Pill */}
-            <div className="w-28 sm:w-32 flex-shrink-0 flex flex-col items-center justify-start relative self-center pb-3">
+            <div className="w-24 sm:w-32 flex-shrink-0 flex flex-col items-center justify-start relative self-center pb-3">
               {showImage ? (
                 <motion.div
                   layoutId={`image-${item.id}`}
-                  className="w-28 h-28 sm:w-32 sm:h-32 relative rounded-2xl overflow-hidden cursor-pointer border border-border/50 shadow-sm"
+                  className="w-24 h-24 sm:w-32 sm:h-32 relative rounded-2xl overflow-hidden cursor-pointer border border-border/50 shadow-sm"
                   onClick={() => onImageClick({ id: item.id, image: imageToDisplay, name: item.name })}
                 >
                   {typeof imageToDisplay === 'string' && imageToDisplay.startsWith('data:') ? (
@@ -585,7 +601,7 @@ const MenuItemCard = ({
                       src={imageToDisplay}
                       alt={item.name}
                       fill
-                      sizes="(max-width: 768px) 128px, 160px"
+                      sizes="(max-width: 640px) 96px, 128px"
                       data-ai-hint={item.aiHint}
                       className={cn(
                         "object-cover transition-transform duration-500 ease-in-out group-hover:scale-110",
@@ -604,7 +620,7 @@ const MenuItemCard = ({
                   )}
                 </motion.div>
               ) : (
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-muted/60 border border-border/40 flex items-center justify-center text-muted-foreground relative">
+                <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-muted/60 border border-border/40 flex items-center justify-center text-muted-foreground relative">
                   <Utensils className="h-8 w-8 opacity-40" />
                   {!isItemEffectivelyAvailable && (
                     <div className="absolute inset-0 bg-background/70 flex items-center justify-center p-1 rounded-2xl">
@@ -624,13 +640,13 @@ const MenuItemCard = ({
                   </div>
                 ) : !isCustomizable ? (
                   quantityInCart > 0 ? (
-                    <div className="flex items-center gap-1 bg-background border-2 border-primary rounded-xl px-1.5 py-0.5 shadow-md">
-                      <Button variant="ghost" size="icon" className="h-6 w-6 rounded-lg text-primary hover:bg-primary/10" onClick={() => handleSimpleQuantityChange(-1)} disabled={!isItemEffectivelyAvailable}>
-                        <Minus className="h-3 w-3" />
+                    <div className="flex items-center gap-0.5 bg-background border-2 border-primary rounded-xl px-1 py-0.5 shadow-md">
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10" onClick={() => handleSimpleQuantityChange(-1)} disabled={!isItemEffectivelyAvailable}>
+                        <Minus className="h-3.5 w-3.5" />
                       </Button>
                       <span className="font-extrabold w-5 text-center text-xs text-primary">{quantityInCart}</span>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 rounded-lg text-primary hover:bg-primary/10" onClick={() => handleSimpleQuantityChange(1)} disabled={!isItemEffectivelyAvailable}>
-                        <Plus className="h-3 w-3" />
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10" onClick={() => handleSimpleQuantityChange(1)} disabled={!isItemEffectivelyAvailable}>
+                        <Plus className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   ) : (
@@ -646,10 +662,10 @@ const MenuItemCard = ({
                   )
                 ) : (
                   totalQuantityInCart > 0 ? (
-                    <div className="flex items-center gap-1 bg-background border-2 border-primary rounded-xl px-2 py-0.5 shadow-md">
+                    <div className="flex items-center gap-1 bg-background border-2 border-primary rounded-xl pl-2 pr-1 py-0.5 shadow-md">
                       <span className="font-extrabold text-xs text-primary">{totalQuantityInCart}</span>
-                      <Button onClick={handleAddClick} variant="ghost" size="icon" className="h-6 w-6 rounded-lg text-primary hover:bg-primary/10" disabled={!isItemEffectivelyAvailable}>
-                        <Plus className="h-3 w-3" />
+                      <Button onClick={handleAddClick} variant="ghost" size="icon" className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10" disabled={!isItemEffectivelyAvailable}>
+                        <Plus className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   ) : (
@@ -723,19 +739,19 @@ const CombinedMenuItemCard = ({
       className="h-full scroll-mt-24"
     >
       <Card className={cn(
-        "w-full h-full flex flex-col overflow-hidden border-border/60 hover:border-primary/40 shadow-sm hover:shadow-md transition-all duration-300 rounded-3xl bg-card relative group",
+        "w-full h-full flex flex-col overflow-hidden border-border/60 hover:border-primary/40 shadow-sm hover:shadow-md transition-all duration-300 rounded-2xl sm:rounded-3xl bg-card relative group",
         !isEffectivelyAvailable && "bg-muted/40 border-muted-foreground/10 hover:border-muted-foreground/10 shadow-none",
         isHighlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background shadow-lg shadow-primary/20 border-primary"
       )}>
-        <CardContent className="p-4 sm:p-5 relative flex-1 flex flex-col">
+        <CardContent className="p-3 sm:p-5 relative flex-1 flex flex-col">
           {!isEffectivelyAvailable && (
-            <div className="absolute inset-0 bg-background/85 backdrop-blur-[2px] flex items-center justify-center z-20 rounded-3xl">
+            <div className="absolute inset-0 bg-background/85 backdrop-blur-[2px] flex items-center justify-center z-20 rounded-2xl sm:rounded-3xl">
               <span className="text-foreground font-bold text-sm text-center px-4 py-1.5 rounded-full bg-muted border border-border shadow-sm">
                 {!isShopOpen ? (shopStatus?.msg || 'Closed') : 'Out of Stock'}
               </span>
             </div>
           )}
-          <div className={cn("flex flex-row items-stretch justify-between gap-4 flex-1", !isEffectivelyAvailable && "filter grayscale opacity-50")}>
+          <div className={cn("flex flex-row items-stretch justify-between gap-3 sm:gap-4 flex-1", !isEffectivelyAvailable && "filter grayscale opacity-50")}>
             {/* Left side: Info */}
             <div className="flex-1 flex flex-col justify-between">
               <div>
@@ -820,11 +836,11 @@ const CombinedMenuItemCard = ({
             </div>
 
             {/* Right side: Image + Floating ADD Pill */}
-            <div className="w-28 sm:w-32 flex-shrink-0 flex flex-col items-center justify-start relative self-center pb-3">
+            <div className="w-24 sm:w-32 flex-shrink-0 flex flex-col items-center justify-start relative self-center pb-3">
               {showImage ? (
                 <motion.div
                   layoutId={`image-${primaryItem.id}`}
-                  className="w-28 h-28 sm:w-32 sm:h-32 relative rounded-2xl overflow-hidden cursor-pointer border border-border/50 shadow-sm"
+                  className="w-24 h-24 sm:w-32 sm:h-32 relative rounded-2xl overflow-hidden cursor-pointer border border-border/50 shadow-sm"
                   onClick={() => onImageClick({ id: primaryItem.id, image: imageToDisplay, name: baseName })}
                 >
                   {typeof imageToDisplay === 'string' && imageToDisplay.startsWith('data:') ? (
@@ -839,7 +855,7 @@ const CombinedMenuItemCard = ({
                       src={imageToDisplay}
                       alt={baseName}
                       fill
-                      sizes="(max-width: 768px) 128px, 160px"
+                      sizes="(max-width: 640px) 96px, 128px"
                       data-ai-hint={primaryItem.aiHint}
                       className="object-cover transition-transform duration-500 ease-in-out group-hover:scale-110"
                       placeholder={primaryItem.blurDataUrl ? 'blur' : 'empty'}
@@ -848,7 +864,7 @@ const CombinedMenuItemCard = ({
                   )}
                 </motion.div>
               ) : (
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-muted/60 border border-border/40 flex items-center justify-center text-muted-foreground">
+                <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-muted/60 border border-border/40 flex items-center justify-center text-muted-foreground">
                   <Utensils className="h-8 w-8 opacity-40" />
                 </div>
               )}
@@ -1929,7 +1945,7 @@ export default function MenuPageContent() {
 
       <div className={cn(
         "container mx-auto px-4 pt-3 sm:pt-6 transition-[padding] duration-300",
-        totalItems > 0 ? "pb-36 sm:pb-28" : "pb-12"
+        totalItems > 0 ? "pb-24" : "pb-6 lg:pb-12"
       )}>
         {/* ── LOCATION MISMATCH NOTICE BANNER ───────────────────────────────── */}
         {isTargetVendorOutOfRange && targetedVendor && (
@@ -1986,8 +2002,8 @@ export default function MenuPageContent() {
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           <div className="space-y-6 mb-6">
             {/* ── SEARCH & FILTER BAR ────────────────────────────────────────────── */}
-            <div className="bg-card/85 backdrop-blur-xl border border-border/80 rounded-3xl p-3 sm:p-4 shadow-sm space-y-3">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+            <div className="bg-card/85 backdrop-blur-xl border border-border/80 rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 shadow-sm space-y-2 sm:space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 w-full">
                 {/* Menu Item Search Bar */}
                 <div className="relative w-full flex-1">
                   <Utensils className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -1995,7 +2011,7 @@ export default function MenuPageContent() {
                     placeholder="Search dishes, cuisines, or items..."
                     value={itemSearchQuery}
                     onChange={(e) => setItemSearchQuery(e.target.value)}
-                    className="pl-9 pr-9 h-11 rounded-2xl border-border/80 focus-visible:ring-primary/20 bg-background/80"
+                    className="pl-9 pr-9 h-10 sm:h-11 rounded-xl sm:rounded-2xl border-border/80 focus-visible:ring-primary/20 bg-background/80"
                   />
                   {itemSearchQuery && (
                     <Button
@@ -2054,141 +2070,127 @@ export default function MenuPageContent() {
             {/* ── VISUAL KITCHENS & VENDORS CAROUSEL ─────────────────────────────────── */}
             {!isSearching && vendorsToDisplay.length > 0 && (
               <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                      <Building className="h-3.5 w-3.5" />
+                <div className="flex items-center justify-between px-1 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                      <Store className="h-3.5 w-3.5" />
                     </div>
-                    <h3 className="text-xs sm:text-sm font-bold tracking-tight text-foreground">
-                      Explore by Kitchen / Store
+                    <h3 className="text-xs sm:text-sm font-bold tracking-tight text-foreground truncate">
+                      Explore by Kitchen
                     </h3>
-                    <span className="text-[10px] text-muted-foreground font-medium">
-                      ({vendorsToDisplay.length} nearby)
+                    <span className="text-[11px] text-muted-foreground font-medium shrink-0">
+                      ({vendorsToDisplay.length})
                     </span>
                   </div>
-                  {selectedVendor !== 'all' && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {selectedVendor !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => handleVendorChange('all')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-full bg-muted/80 hover:bg-destructive/10 text-muted-foreground hover:text-destructive border border-border/80 hover:border-destructive/30 transition-all shadow-xs group cursor-pointer"
+                      >
+                        <span>Clear</span>
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                    <Link
+                      href="/vendor-details"
+                      className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5 whitespace-nowrap"
+                    >
+                      See all
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Compact Story/Avatar Tiles — fits 4.5+ kitchens per mobile screen */}
+                <div className="relative -mx-4 sm:mx-0">
+                  <div className="flex items-start gap-3 overflow-x-auto pb-2 pt-1 hide-scrollbar px-4 sm:px-0">
+                    {/* "All" Tile pinned FIRST so it's always reachable even with 30+ vendors */}
                     <button
                       type="button"
                       onClick={() => handleVendorChange('all')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full bg-muted/80 hover:bg-destructive/10 text-muted-foreground hover:text-destructive border border-border/80 hover:border-destructive/30 transition-all shadow-xs group cursor-pointer"
+                      className="group flex-shrink-0 flex flex-col items-center gap-1.5 w-[72px] sm:w-[82px] cursor-pointer text-center"
                     >
-                      <span>Clear Filter</span>
-                      <span className="w-4 h-4 rounded-full bg-foreground/10 group-hover:bg-destructive/20 flex items-center justify-center transition-colors">
-                        <X className="h-2.5 w-2.5" />
+                      <div className={cn(
+                        "relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center transition-all duration-200 border-2",
+                        selectedVendor === 'all'
+                          ? "bg-primary text-primary-foreground border-primary shadow-md ring-2 ring-primary/20"
+                          : "bg-card text-primary border-border/70 hover:border-primary/40"
+                      )}>
+                        <Store className="h-6 w-6" />
+                      </div>
+                      <span className={cn(
+                        "text-[11px] leading-tight line-clamp-2 w-full",
+                        selectedVendor === 'all' ? "text-primary font-bold" : "text-foreground font-semibold group-hover:text-primary"
+                      )}>
+                        All ({vendorsToDisplay.length})
                       </span>
                     </button>
-                  )}
-                </div>
 
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
-                  {/* Individual Vendor Cards */}
-                  {vendorsToDisplay.map((v) => {
-                    const isSelected = selectedVendor === v.username;
-                    const shopStatus = VendorStatusManager.getShopStatus(v);
-                    const isShopOpen = shopStatus.status === VendorStatus.OPEN;
-                    const distance = userLocation && v.latitude && v.longitude
-                      ? calculateDistanceInKm(userLocation.latitude, userLocation.longitude, v.latitude, v.longitude)
-                      : null;
-                    const ratingCount = v.ratingCount || 0;
-                    const avgRating = ratingCount > 0 ? (v.totalRatingSum || 0) / ratingCount : null;
+                    {/* Individual Vendor Avatar Tiles */}
+                    {vendorsToDisplay.map((v) => {
+                      const isSelected = selectedVendor === v.username;
+                      const shopStatus = VendorStatusManager.getShopStatus(v);
+                      const isShopOpen = shopStatus.status === VendorStatus.OPEN;
+                      const ratingCount = v.ratingCount || 0;
+                      const avgRating = ratingCount > 0 ? (v.totalRatingSum || 0) / ratingCount : null;
 
-                    return (
-                      <button
-                        key={v.username}
-                        type="button"
-                        onClick={() => handleVendorChange(isSelected ? 'all' : v.username)}
-                        className={cn(
-                          "group flex-shrink-0 flex items-center gap-2.5 p-2.5 rounded-2xl border transition-all duration-200 text-left w-[200px] sm:w-[220px] h-[74px] cursor-pointer",
-                          isSelected
-                            ? "bg-primary/10 border-primary ring-2 ring-primary/20 shadow-md"
-                            : "bg-card hover:bg-muted/50 border-border/70 hover:border-primary/40",
-                          !isShopOpen && "opacity-60 grayscale-[25%]"
-                        )}
-                      >
-                        {/* Store Avatar Thumbnail */}
-                        <div className="relative w-11 h-11 rounded-xl overflow-hidden bg-muted flex-shrink-0 border border-border/50">
-                          <Image
-                            src={v.shopImage || v.imageUrl || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=120&auto=format&fit=crop&q=80'}
-                            alt={v.shopName || v.name}
-                            fill
-                            sizes="44px"
-                            className="object-cover group-hover:scale-105 transition-transform duration-300"
-                            placeholder={v.shopImageBlur ? 'blur' : 'empty'}
-                            blurDataURL={v.shopImageBlur}
-                          />
-                          {/* Live Status indicator dot */}
-                          <span className={cn(
-                            "absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full ring-1 ring-white dark:ring-zinc-900",
-                            isShopOpen ? "bg-emerald-500" : "bg-zinc-400"
-                          )} />
-                        </div>
-
-                        {/* Store Info */}
-                        <div className="min-w-0 flex-1 flex flex-col justify-center">
-                          <h4
-                            className={cn(
-                              "text-xs font-bold leading-tight line-clamp-2",
-                              isSelected ? "text-primary font-extrabold" : "text-foreground group-hover:text-primary"
-                            )}
-                            title={v.shopName || undefined}
-                          >
-                            {v.shopName}
-                          </h4>
-                          <div className="flex items-center gap-1 mt-0.5 text-[10px] text-muted-foreground truncate">
-                            <span className="truncate max-w-[65px]">{v.category || 'Kitchen'}</span>
-                            {avgRating ? (
-                              <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-bold shrink-0">
-                                <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
+                      return (
+                        <button
+                          key={v.username}
+                          type="button"
+                          onClick={() => handleVendorChange(isSelected ? 'all' : v.username)}
+                          className={cn(
+                            "group flex-shrink-0 flex flex-col items-center gap-1.5 w-[72px] sm:w-[82px] cursor-pointer text-center transition-opacity",
+                            !isShopOpen && !isSelected && "opacity-60"
+                          )}
+                          title={v.shopName || undefined}
+                        >
+                          <div className={cn(
+                            "relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-muted transition-all duration-200 border-2",
+                            isSelected
+                              ? "border-primary ring-2 ring-primary/25 shadow-md scale-[1.03]"
+                              : "border-border/70 group-hover:border-primary/40",
+                            !isShopOpen && "grayscale-[35%]"
+                          )}>
+                            <Image
+                              src={v.shopImage || v.imageUrl || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=120&auto=format&fit=crop&q=80'}
+                              alt={v.shopName || v.name}
+                              fill
+                              sizes="64px"
+                              className="object-cover group-hover:scale-105 transition-transform duration-300"
+                              placeholder={v.shopImageBlur ? 'blur' : 'empty'}
+                              blurDataURL={v.shopImageBlur}
+                            />
+                            {/* Rating pill (top-left) */}
+                            {avgRating && (
+                              <span className="absolute top-0.5 left-0.5 inline-flex items-center gap-0.5 px-1 py-px rounded-md bg-black/75 text-white text-[9px] font-bold leading-none backdrop-blur-xs">
+                                <Star className="h-2 w-2 fill-amber-400 text-amber-400" />
                                 {avgRating.toFixed(1)}
                               </span>
-                            ) : null}
-                            {distance !== null && (
-                              <span className="shrink-0">• {distance < 1 ? `${Math.round(distance * 1000)}m` : `${distance.toFixed(1)}km`}</span>
                             )}
-                            {!isShopOpen && (
-                              <span className="text-red-500 font-bold shrink-0">• Closed</span>
-                            )}
+                            {/* Live Status indicator dot (bottom-right) */}
+                            <span
+                              className={cn(
+                                "absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full ring-2 ring-background",
+                                isShopOpen ? "bg-emerald-500" : "bg-zinc-400"
+                              )}
+                              aria-label={isShopOpen ? 'Open' : 'Closed'}
+                            />
                           </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {/* "All Kitchens / Stores" Card (shown at the end) */}
-                  <button
-                    type="button"
-                    onClick={() => handleVendorChange('all')}
-                    className={cn(
-                      "group flex-shrink-0 flex items-center gap-2.5 p-2.5 rounded-2xl border transition-all duration-200 text-left cursor-pointer w-[200px] sm:w-[220px] h-[74px]",
-                      selectedVendor === 'all'
-                        ? "bg-primary text-primary-foreground border-primary shadow-md ring-2 ring-primary/20"
-                        : "bg-card hover:bg-muted/60 border-border/70 text-foreground"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0",
-                      selectedVendor === 'all'
-                        ? "bg-white/20 text-white"
-                        : "bg-primary/10 text-primary"
-                    )}>
-                      <Building className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1 flex flex-col justify-center">
-                      <p className="text-xs font-bold leading-tight truncate">All Kitchens</p>
-                      <p className={cn(
-                        "text-[10px] leading-tight mt-0.5 truncate",
-                        selectedVendor === 'all' ? "text-primary-foreground/80" : "text-muted-foreground"
-                      )}>
-                        {vendorsToDisplay.length} kitchens nearby
-                      </p>
-                      <p className={cn(
-                        "text-[9px] font-medium mt-0.5 truncate",
-                        selectedVendor === 'all' ? "text-primary-foreground/70" : "text-muted-foreground/70"
-                      )}>
-                        Browse all dishes
-                      </p>
-                    </div>
-                  </button>
+                          <span className={cn(
+                            "text-[11px] leading-tight line-clamp-2 w-full",
+                            isSelected ? "text-primary font-bold" : "text-foreground font-medium group-hover:text-primary"
+                          )}>
+                            {v.shopName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {/* Right-edge scroll affordance fade */}
+                  <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background via-background/70 to-transparent sm:w-8" />
                 </div>
               </div>
             )}
@@ -2210,11 +2212,11 @@ export default function MenuPageContent() {
                     </Button>
                   </Link>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-1.5 pt-0.5 scrollbar-none snap-x -mx-1 px-1">
+                <div className="flex gap-2.5 overflow-x-auto pb-1.5 pt-0.5 hide-scrollbar snap-x -mx-1 px-1">
                   {popularPicks.map((item, index) => {
                     const vendor = vendors.find(v => v.username === item.vendorUsername);
                     return (
-                      <div key={`${item.id}-${index}`} className="flex-shrink-0 w-28 sm:w-32 snap-start">
+                      <div key={`${item.id}-${index}`} className="flex-shrink-0 w-[132px] sm:w-36 snap-start">
                         <PopularPickItemCard
                           item={item}
                           vendor={vendor}
@@ -2270,7 +2272,8 @@ export default function MenuPageContent() {
                               <Image
                                 src={category.imageUrl || 'https://placehold.co/100x100.png'}
                                 alt={category.name}
-                                layout="fill"
+                                fill
+                                sizes="(max-width: 640px) 80px, 96px"
                                 className="object-cover group-hover/item:scale-110 transition-transform duration-500"
                                 placeholder={category.blurDataUrl ? 'blur' : 'empty'}
                                 blurDataURL={category.blurDataUrl}
@@ -2328,11 +2331,11 @@ export default function MenuPageContent() {
                           })();
 
                           return (
-                            <CarouselItem key={item.id} className="pl-2 basis-1/3 sm:basis-1/4 md:basis-1/5 lg:basis-1/6 xl:basis-1/8">
+                            <CarouselItem key={item.id} className="pl-2 basis-1/3 sm:basis-1/4 md:basis-1/5 lg:basis-1/6 xl:basis-[12.5%]">
                               <Link href={`/menu?vendor=${vendor?.slug || vendor?.username}&item=${item.id}`} passHref>
                                 <Card className="overflow-hidden rounded-2xl h-full flex flex-col group">
-                                  <CardContent className="p-1 flex flex-col items-center text-center flex-1">
-                                    <div className="w-20 h-20 rounded-full overflow-hidden relative mb-1">
+                                  <CardContent className="p-2 flex flex-col items-center text-center flex-1">
+                                    <div className="w-20 h-20 rounded-full overflow-hidden relative mb-1.5">
                                       <Image
                                         src={item.image}
                                         alt={item.name}
@@ -2343,13 +2346,13 @@ export default function MenuPageContent() {
                                         unoptimized={typeof item.image === 'string' && item.image.startsWith('data:')}
                                       />
                                     </div>
-                                    <h3 className="font-semibold text-xs leading-tight flex-1">{item.name}</h3>
+                                    <h3 className="font-semibold text-xs leading-tight line-clamp-2 min-h-[2rem]">{item.name}</h3>
                                     {maxDiscount > 0 && (
                                       <span className="text-[10px] font-bold text-red-500 bg-red-50 px-1 rounded-sm uppercase tracking-tight">
                                         {maxDiscount}% OFF
                                       </span>
                                     )}
-                                    <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{vendor?.shopName}</p>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5 truncate w-full">{vendor?.shopName}</p>
                                     {isOutOfStock && (
                                       <p className="text-[10px] text-destructive font-semibold mt-0.5">Out of Stock</p>
                                     )}
@@ -2359,7 +2362,7 @@ export default function MenuPageContent() {
                                         item.stock <= 5 ? "text-destructive" : "text-amber-600"
                                       )}>{item.stock} available</p>
                                     )}
-                                    <div className="flex items-center justify-center gap-1 text-xs text-amber-400 mt-1" title="Item Rating">
+                                    <div className="flex items-center justify-center gap-1 text-xs text-amber-400 mt-auto pt-1" title="Item Rating">
                                       <Star className="h-3 w-3 fill-current" />
                                       <span className="font-bold">{avgRating.toFixed(1)}</span>
                                       <span className="text-muted-foreground">({ratingCount})</span>
@@ -2371,13 +2374,52 @@ export default function MenuPageContent() {
                           )
                         })}
                       </CarouselContent>
-                      <CarouselPrevious className="ml-8 flex" />
-                      <CarouselNext className="mr-8 flex" />
+                      <CarouselPrevious className="ml-8 hidden sm:flex" />
+                      <CarouselNext className="mr-8 hidden sm:flex" />
                     </Carousel>
                   ) : (
                     <p className="text-center text-sm text-muted-foreground">No highly rated dishes yet. Be the first to rate!</p>
                   )}
                 </section>
+
+                {/* ── ALL KITCHENS VERTICAL FEED (SCALABLE FOR 30+ VENDORS) ─── */}
+                {vendorsToDisplay.length > 0 && (
+                  <section className="mt-8 mb-6">
+                    <div className="flex items-center justify-between mb-3 px-1">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-primary/15 flex items-center justify-center text-primary shadow-xs">
+                          <Store className="h-3.5 w-3.5" />
+                        </span>
+                        <div>
+                          <h2 className="text-sm sm:text-base font-bold font-headline text-foreground tracking-tight leading-tight">
+                            All Kitchens Near You
+                          </h2>
+                        </div>
+                        <span className="text-[11px] font-semibold text-muted-foreground">
+                          ({vendorsToDisplay.length})
+                        </span>
+                      </div>
+                      <Link
+                        href="/vendor-details"
+                        className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5 shrink-0"
+                      >
+                        Directory
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                      {vendorsToDisplay.map((vendor) => (
+                        <VendorCard
+                          key={vendor.username}
+                          vendor={vendor}
+                          offers={activeOffers}
+                          userLocation={userLocation}
+                          compactMobile
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 {discountedItems.length > 0 && (
                   <section className="mt-8">
@@ -2550,6 +2592,7 @@ export default function MenuPageContent() {
                         </div>
 
                         {/* Swipeable & Mouse-Wheel Scrollable Category Pills */}
+                        <div className="relative">
                         <div
                           ref={categoryScrollRef}
                           className="w-full overflow-x-auto hide-scrollbar py-2 px-0.5 scroll-smooth"
@@ -2638,6 +2681,9 @@ export default function MenuPageContent() {
                             })}
                           </TabsList>
                         </div>
+                        <div className="pointer-events-none absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-background/90 to-transparent sm:hidden" />
+                        <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background/95 to-transparent sm:hidden" />
+                        </div>
                       </div>
                     ) : null}
                     {isSearching && matchingVendors.length > 0 && (
@@ -2651,7 +2697,6 @@ export default function MenuPageContent() {
                     <div className="mt-2">
                       {renderMenuItems()}
                     </div>
-                    {totalItems > 0 && <div className="h-28 sm:h-24 w-full shrink-0" aria-hidden="true" />}
                   </>
                 ) : isSearching && matchingVendors.length > 0 ? (
                   <div className="text-center py-8 flex flex-col items-center gap-2 bg-card/30 rounded-2xl border border-dashed border-border/80">

@@ -8,6 +8,8 @@ import {
   Carousel,
   CarouselContent,
   CarouselItem,
+  CarouselPrevious,
+  CarouselNext,
 } from '@/components/ui/carousel';
 import Autoplay from 'embla-carousel-autoplay';
 import { useMenu } from '@/context/menu-context';
@@ -116,20 +118,6 @@ export default function DishCategoryBubbles() {
 
   return (
     <section className="py-6">
-      <div className="flex items-center gap-2 mb-4 px-1">
-        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-          <Utensils className="h-4 w-4" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold font-headline tracking-tight">
-            Eat What Makes You Happy
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Explore popular dishes crafted by local home chefs & kitchens
-          </p>
-        </div>
-      </div>
-
       <Carousel
         plugins={[plugin.current]}
         opts={{
@@ -138,6 +126,26 @@ export default function DishCategoryBubbles() {
         }}
         className="w-full"
       >
+        <div className="flex items-center justify-between gap-2 mb-4 px-1">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+              <Utensils className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold font-headline tracking-tight">
+                Eat What Makes You Happy
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Explore popular dishes crafted by local home chefs & kitchens
+              </p>
+            </div>
+          </div>
+          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+            <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+            <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+          </div>
+        </div>
+
         <CarouselContent className="-ml-3">
           {activeDishCategories.map((category) => (
             <CarouselItem

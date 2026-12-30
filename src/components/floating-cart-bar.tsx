@@ -49,7 +49,7 @@ export default function FloatingCartBar({ className }: { className?: string }) {
           exit={{ y: 80, opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
           className={cn(
-            'fixed bottom-20 left-3 right-3 sm:bottom-20 sm:left-6 sm:right-6 lg:bottom-6 lg:left-auto lg:right-6 lg:w-[420px] z-40',
+            'fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-6 sm:right-6 lg:bottom-6 lg:left-auto lg:right-6 lg:w-[420px] z-40',
             className
           )}
         >

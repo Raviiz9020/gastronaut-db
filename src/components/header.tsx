@@ -153,10 +153,10 @@ export default function Header({ pageVendor, tableId, onOpenOrderAtHome }: Heade
           DEMO MODE: You are viewing sample shops only. Orders placed will not be fulfilled.
         </div>
       )}
-      <div className="container mx-auto flex h-16 items-center justify-between px-4">
-        <div className="flex items-center gap-4 sm:gap-6">
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="h-10 w-10 rounded-full transition-transform duration-200 group-hover:scale-105">
+      <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-3 sm:px-6 lg:px-8 gap-2">
+        <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+              <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-full transition-transform duration-200 group-hover:scale-105">
                 <Logo className="h-full w-full text-primary" />
               </div>
               <span className="font-headline text-xl sm:text-2xl font-black tracking-tight text-foreground hidden sm:inline-block">
@@ -169,7 +169,7 @@ export default function Header({ pageVendor, tableId, onOpenOrderAtHome }: Heade
                 <span>Table {tableId}</span>
               </Badge>
             ) : !isAdminRoute && !pathname.startsWith('/rider') && !isVendorPage ? (
-              <LocationPicker variant="full" className="flex max-w-[130px] sm:max-w-[150px] md:max-w-none" />
+              <LocationPicker variant="full" className="flex max-w-[148px] sm:max-w-[175px] md:max-w-none min-w-0" />
             ) : null}
             {visibleNavLinks.length > 0 && (
               <nav className="hidden lg:flex items-center gap-6 text-sm">
@@ -347,9 +347,9 @@ export default function Header({ pageVendor, tableId, onOpenOrderAtHome }: Heade
                  </div>
             ) : (
                 !loggedInVendor && !isVendorOwner && !shouldHideCustomerNav && (
-                  <div className="flex items-center gap-2">
-                      <Button variant="outline" onClick={handleLoginClick}>
-                          <User className="mr-2 h-4 w-4"/>
+                  <div className="flex items-center gap-2 shrink-0">
+                      <Button variant="outline" onClick={handleLoginClick} className="h-9 px-2.5 sm:h-10 sm:px-4 text-xs sm:text-sm">
+                          <User className="mr-1.5 sm:mr-2 h-4 w-4"/>
                           <span>Login</span>
                       </Button>
                   </div>

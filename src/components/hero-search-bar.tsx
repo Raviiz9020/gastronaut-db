@@ -63,7 +63,7 @@ export default function HeroSearchBar({ className }: { className?: string }) {
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
-          className="w-full bg-transparent border-0 outline-none text-sm text-foreground placeholder:text-transparent z-10 px-1"
+          className="w-full bg-transparent border-0 outline-none text-base sm:text-sm text-foreground placeholder:text-transparent z-10 px-1"
         />
 
         {/* Animated Rotating Placeholder when input is empty */}

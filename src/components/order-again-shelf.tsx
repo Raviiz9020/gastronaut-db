@@ -22,6 +22,8 @@ import {
   Carousel,
   CarouselContent,
   CarouselItem,
+  CarouselPrevious,
+  CarouselNext,
 } from '@/components/ui/carousel';
 import type { MenuItem as MenuItemType, Vendor } from '@/types';
 
@@ -285,22 +287,6 @@ export default function OrderAgainShelf() {
 
   return (
     <section className="py-6">
-      <div className="flex items-center justify-between mb-4 px-1">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-orange-500/10 flex items-center justify-center text-orange-600 dark:text-orange-400">
-            <RotateCcw className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold font-headline tracking-tight">
-              Order Again
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Your past favorite dishes ready for 1-tap reorder
-            </p>
-          </div>
-        </div>
-      </div>
-
       <Carousel
         opts={{
           align: 'start',
@@ -308,6 +294,26 @@ export default function OrderAgainShelf() {
         }}
         className="w-full"
       >
+        <div className="flex items-center justify-between gap-2 mb-4 px-1">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-orange-500/10 flex items-center justify-center text-orange-600 dark:text-orange-400">
+              <RotateCcw className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold font-headline tracking-tight">
+                Order Again
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Your past favorite dishes ready for 1-tap reorder
+              </p>
+            </div>
+          </div>
+          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+            <CarouselPrevious className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+            <CarouselNext className="static translate-x-0 translate-y-0 h-8 w-8 rounded-full border-border/70 hover:border-primary/50 hover:bg-primary/5 disabled:opacity-35" />
+          </div>
+        </div>
+
         <CarouselContent className="-ml-3">
           {repeatItems.map(({ item, lastOrderedVendor }) => {
             const vendor = vendors.find((v) => v.username === item.vendorUsername);
@@ -394,13 +400,13 @@ export default function OrderAgainShelf() {
                     {/* Overlapping Add Button / Stepper (Swiggy / Zomato Style Pill) */}
                     <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-20">
                       {totalQty > 0 && !isCustomizable && isEffectivelyAvailable && vendor ? (
-                        <div className="flex items-center bg-primary text-primary-foreground rounded-full h-6 px-1 shadow-xs border border-primary">
+                        <div className="flex items-center bg-primary text-primary-foreground rounded-full h-7 px-0.5 shadow-xs border border-primary">
                           <button
                             onClick={(e) => handleQuantityChange(e, item, vendor, -1)}
-                            className="w-5 h-full flex items-center justify-center hover:bg-black/10 rounded-full transition-colors"
+                            className="w-6 h-full flex items-center justify-center hover:bg-black/10 rounded-full transition-colors"
                             aria-label="Decrease quantity"
                           >
-                            <Minus className="h-2.5 w-2.5" />
+                            <Minus className="h-3 w-3" />
                           </button>
                           <span className="text-[11px] font-extrabold w-4 text-center">
                             {totalQty}
@@ -409,14 +415,14 @@ export default function OrderAgainShelf() {
                             disabled={typeof item.stock === 'number' && totalQty >= item.stock}
                             onClick={(e) => handleQuantityChange(e, item, vendor, 1)}
                             className={cn(
-                              "w-5 h-full flex items-center justify-center rounded-full transition-colors",
+                              "w-6 h-full flex items-center justify-center rounded-full transition-colors",
                               typeof item.stock === 'number' && totalQty >= item.stock
                                 ? "opacity-40 cursor-not-allowed"
                                 : "hover:bg-black/10"
                             )}
                             aria-label="Increase quantity"
                           >
-                            <Plus className="h-2.5 w-2.5" />
+                            <Plus className="h-3 w-3" />
                           </button>
                         </div>
                       ) : (
@@ -425,7 +431,7 @@ export default function OrderAgainShelf() {
                           variant="outline"
                           disabled={!isEffectivelyAvailable}
                           className={cn(
-                            "h-6 px-3 text-[11px] font-bold rounded-full shadow-xs transition-all whitespace-nowrap bg-background border border-primary/40 text-primary hover:bg-primary hover:text-white",
+                            "h-7 px-3 text-[11px] font-bold rounded-full shadow-xs transition-all whitespace-nowrap bg-background border border-primary/40 text-primary hover:bg-primary hover:text-white",
                             !isEffectivelyAvailable
                               ? "opacity-60 cursor-not-allowed text-muted-foreground border-border/40 bg-muted"
                               : totalQty > 0
